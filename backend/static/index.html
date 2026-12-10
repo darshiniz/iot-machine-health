@@ -1,0 +1,1115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Motor condition panel</title>
+<style>
+  /* Galvanized-steel panel. Colour is reserved for abnormal conditions, as in plant HMI practice. */
+  :root{
+    --bg:#e4ebf1; --plate:#ffffff; --plate2:#f0f4f8; --ink:#17222d; --mute:#566676;
+    --rule:#a9b7c4; --rule2:#d5dde5; --amber:#e39a00; --amber-ink:#2a1a00; --red:#d43b3b;
+    --ok:#1f9d62; --trace:#1f6fb2; --accent:#1f6fb2; --head:#16324f; --head-ink:#eef3f8;
+    --f:Bahnschrift,"DIN Alternate","DIN 1451 Std","Roboto Condensed","Arial Narrow","Segoe UI",system-ui,sans-serif;
+    --t:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    color-scheme:light;
+  }
+  :root[data-theme="night"]{
+    --bg:#0e1620; --plate:#17222e; --plate2:#121b25; --ink:#e1e8ee; --mute:#92a1b0;
+    --rule:#34475a; --rule2:#243445; --amber:#ffb020; --amber-ink:#1a1100; --red:#ff6b60;
+    --ok:#3ecf8e; --trace:#62aef0; --accent:#62aef0; --head:#0a1119; --head-ink:#dfe7ee;
+    color-scheme:dark;
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--f);font-size:15px;line-height:1.4;font-variant-numeric:tabular-nums lining-nums}
+  button,input,select,textarea{font:inherit;color:inherit}
+  :focus-visible{outline:2px solid var(--trace);outline-offset:2px}
+  .t{font-family:var(--t)}
+
+  /* ---------- tag bar ---------- */
+  header{background:var(--head);color:var(--head-ink);display:flex;flex-wrap:wrap;align-items:stretch;border-bottom:3px solid var(--rule)}
+  .tag{padding:10px 18px;border-right:1px solid #ffffff22;cursor:pointer;display:flex;flex-direction:column;justify-content:center}
+  .tag b{font-size:26px;letter-spacing:.04em;line-height:1}
+  .tag span{font-size:13px;color:#aab4be}
+  .fld{padding:9px 16px;border-right:1px solid #ffffff22;display:flex;flex-direction:column;justify-content:center;min-width:112px}
+  .fld small{font-size:12px;color:#97a3ae}
+  .fld strong{font-size:16px;font-weight:600;white-space:nowrap}
+  .fld strong.bad{color:#ff8a80}.fld strong.good{color:#7fdca9}.fld strong.amb{color:#ffc247}
+  .hspace{flex:1}
+  .hbtns{display:flex;align-items:center;gap:8px;padding:8px 14px;flex-wrap:wrap}
+  .hb{background:transparent;border:1px solid #ffffff40;color:var(--head-ink);padding:7px 13px;border-radius:2px;cursor:pointer}
+  .hb:hover{background:#ffffff14}.hb.on{background:#ffffff26}
+
+  /* ---------- demo band ---------- */
+  #demobar{display:none;background:var(--plate2);border-bottom:1px solid var(--rule);padding:8px 18px;gap:8px;align-items:center;flex-wrap:wrap}
+  #demobar.show{display:flex}
+  #demobar .lead{font-weight:700;margin-right:4px}
+  #demobar .ph{color:var(--mute);margin-right:auto}
+
+  /* ---------- annunciator ---------- */
+  .annun{display:flex;gap:0;background:var(--plate2);border-bottom:1px solid var(--rule);flex-wrap:wrap}
+  .wins{flex:1;display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:2px;padding:6px;min-width:0}
+  .win{padding:7px 10px 8px;border:1px solid var(--rule);background:var(--plate);min-height:52px;display:flex;flex-direction:column;justify-content:center}
+  .win b{font-size:15px;font-weight:650;line-height:1.15}
+  .win span{font-size:12.5px;color:var(--mute);line-height:1.2;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .win.warn{background:var(--amber);border-color:#7a5000;color:var(--amber-ink)}
+  .win.crit{background:var(--red);border-color:#6d0f0f;color:#fff}
+  .win.warn span,.win.crit span{color:inherit;opacity:.92}
+  .win.blink{animation:blink .9s steps(2,jump-none) infinite}
+  .win.crit.blink{animation-duration:.55s}
+  .win.test{background:var(--amber)!important;color:var(--amber-ink)!important;animation:none}
+  @keyframes blink{50%{filter:brightness(.55)}}
+  .annbtns{display:flex;flex-direction:column;gap:2px;padding:6px 6px 6px 0;justify-content:center}
+
+  /* ---------- tabs ---------- */
+  nav{display:flex;background:var(--plate);border-bottom:1px solid var(--rule);overflow-x:auto}
+  nav button{border:0;background:transparent;padding:11px 17px;cursor:pointer;white-space:nowrap;color:var(--mute);border-right:1px solid var(--rule2);font-size:15px}
+  nav button.active{background:var(--bg);color:var(--ink);font-weight:700;box-shadow:inset 0 3px 0 var(--trace)}
+  main{padding:14px;max-width:1360px;margin:0 auto}
+  section{display:none}section.active{display:block}
+
+  /* ---------- plate regions: names are engraved into the border ---------- */
+  fieldset{border:1px solid var(--rule);background:var(--plate);margin:0;padding:10px 14px 14px;min-width:0}
+  legend{padding:0 7px;color:var(--mute);font-size:14px}
+  .grid{display:grid;gap:12px}
+  .ov1{grid-template-columns:minmax(0,1.55fr) minmax(0,1fr)}
+  .ov3{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
+  .two{grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))}
+  @media (max-width:960px){.ov1,.ov3{grid-template-columns:1fr}}
+  .note{color:var(--mute);font-size:14px;font-family:var(--t)}
+
+  /* ---------- buttons, fields ---------- */
+  .btn{background:var(--plate2);border:1px solid var(--rule);padding:7px 14px;border-radius:2px;cursor:pointer;color:var(--ink)}
+  .btn:hover:not(:disabled){background:var(--bg)}
+  a.btn{text-decoration:none;display:inline-block}
+  .btn.pri{background:var(--ink);color:var(--plate);border-color:var(--ink)}
+  .btn.warnb{border-color:var(--red);color:var(--red)}
+  .btn.sm{padding:3px 9px;font-size:13px}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+  .btn.on{background:var(--ink);color:var(--plate)}
+  input,select,textarea{background:var(--plate2);border:1px solid var(--rule);border-radius:2px;padding:7px 9px;width:100%;font-family:var(--t)}
+  textarea{min-height:60px}
+  label.l{display:block;font-size:13.5px;color:var(--mute);margin-bottom:3px}
+  .row{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}
+  .formgrid{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+  .formgrid .full{grid-column:1/-1}
+
+  /* ---------- rig view ---------- */
+  .rig{width:100%;height:auto;display:block}
+  .rig text{fill:var(--ink);font-family:var(--f)}
+  .rig .cap{fill:var(--mute);font-size:12.5px}
+  .rig .part{fill:var(--plate2);stroke:var(--ink);stroke-width:1.4}
+  .rig .wire{stroke:var(--ink);stroke-width:2;fill:none}
+  .rig .flow{stroke:var(--trace);stroke-width:3;fill:none;stroke-dasharray:6 9;animation:flow var(--flow,1.2s) linear infinite;animation-play-state:var(--flowstate,running)}
+  @keyframes flow{to{stroke-dashoffset:-30}}
+  .rig .co rect{fill:var(--plate);stroke:var(--ink);stroke-width:1.4}
+  .rig .co.warn rect{stroke:var(--amber);stroke-width:3.5}
+  .rig .co.crit rect{stroke:var(--red);stroke-width:3.5;fill:color-mix(in srgb,var(--red) 14%,var(--plate))}
+  .rig .co .v{font-size:22px;font-weight:700}
+  .rig .lead{stroke:var(--ink);stroke-width:1;stroke-dasharray:3 3}
+  .rig .heat{fill:var(--amber);opacity:0;transition:opacity .8s,fill .8s}
+  .rig .wheel{transform-origin:610px 200px;animation:spin var(--spin,2s) linear infinite;animation-play-state:var(--spinstate,paused)}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .rig .shake{animation:shake .08s linear infinite alternate;animation-play-state:var(--shakestate,paused)}
+  @keyframes shake{from{transform:translate(calc(var(--amp,0)*-1px),calc(var(--amp,0)*.4px))}to{transform:translate(calc(var(--amp,0)*1px),calc(var(--amp,0)*-.5px))}}
+  @media (prefers-reduced-motion:reduce){.rig .wheel,.rig .shake,.rig .flow,.win.blink{animation:none}}
+
+  /* ---------- health meter ---------- */
+  .health{display:grid;grid-template-columns:78px 1fr;gap:16px}
+  .meter{width:78px;height:268px}
+  .meter text{font-family:var(--f);fill:var(--mute);font-size:12px}
+  .ptr{transition:transform .8s cubic-bezier(.2,.8,.2,1)}
+  .bigscore{font-size:64px;font-weight:700;line-height:.95;letter-spacing:-.01em}
+  .bigscore small{font-size:17px;color:var(--mute);font-weight:500;margin-left:4px}
+  .stword{font-size:24px;font-weight:700;margin:8px 0 2px}
+  .stword.Warning{color:var(--amber)}.stword.Critical{color:var(--red)}.stword.Normal{color:var(--ok)}
+  .kv{display:grid;grid-template-columns:1fr auto;gap:5px 14px;margin:0}
+  .kv dt{color:var(--mute)}.kv dd{margin:0;text-align:right;font-weight:600}
+  .rule{border:0;border-top:1px solid var(--rule2);margin:12px 0}
+
+  /* ---------- tables ---------- */
+  .tw{overflow-x:auto}
+  table{width:100%;border-collapse:collapse}
+  th,td{padding:8px 9px;border-bottom:1px solid var(--rule2);text-align:left;vertical-align:middle}
+  th{font-weight:500;color:var(--mute);font-size:13.5px;border-bottom:1px solid var(--rule);white-space:nowrap}
+  td.n,th.n{text-align:right}
+  .dev{position:relative;height:14px;background:var(--plate2);border:1px solid var(--rule2);min-width:130px;
+       background-image:linear-gradient(90deg,transparent calc(25% - 1px),var(--rule) calc(25% - 1px),var(--rule) 25%,transparent 25%,transparent calc(60% - 1px),var(--rule) calc(60% - 1px),var(--rule) 60%,transparent 60%)}
+  .dev i{position:absolute;left:0;top:0;bottom:0;background:var(--rule);width:0;transition:width .6s}
+  .dev i.warn{background:var(--amber)}.dev i.crit{background:var(--red)}
+  .spk{height:34px;width:150px;position:relative}
+  .sq{display:inline-block;width:11px;height:11px;border:1px solid var(--rule);background:var(--plate2);margin-right:7px;vertical-align:-1px}
+  .sq.Warning,.sq.warn{background:var(--amber);border-color:#7a5000}
+  .sq.Critical,.sq.crit{background:var(--red);border-color:#6d0f0f}
+  .sq.Normal{background:var(--ok);border-color:var(--ok)}
+  .sq.Info{background:var(--trace);border-color:var(--trace)}
+  .ev{list-style:none;margin:0;padding:0}
+  .ev li{display:grid;grid-template-columns:78px 1fr;gap:10px;padding:7px 0;border-bottom:1px solid var(--rule2)}
+  .ev li:last-child{border:0}
+  .ev time{color:var(--mute)}
+  .none{color:var(--mute);font-family:var(--t);font-size:14px}
+
+  /* ---------- strip charts ---------- */
+  .strip{border-bottom:1px solid var(--rule2);padding:6px 0 0}
+  .strip:last-of-type{border:0}
+  .strip h4{margin:0 0 2px;font-size:14px;font-weight:600}
+  .strip .cb{height:132px;position:relative}
+  .flags{margin:10px 0 0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:4px 18px;font-size:13.5px}
+  .bar{height:12px;border:1px solid var(--rule);background:var(--plate2);position:relative;margin:8px 0 4px}
+  .bar i{position:absolute;left:0;top:0;bottom:0;background:var(--trace);width:0}
+  .bar i.due{background:var(--amber)}
+
+  /* ---------- messages ---------- */
+  #toasts{position:fixed;right:12px;bottom:12px;display:grid;gap:8px;z-index:60;max-width:min(380px,calc(100vw - 24px))}
+  .toast{background:var(--plate);border:1px solid var(--rule);border-left:8px solid var(--trace);padding:10px 13px;box-shadow:0 4px 14px #0004;font-family:var(--t);font-size:14.5px}
+  .toast.Warning{border-left-color:var(--amber)}.toast.Critical,.toast.Fail{border-left-color:var(--red)}.toast.Normal,.toast.Pass{border-left-color:var(--ok)}
+  .toast b{display:block;font-family:var(--f);font-size:16px}
+  dialog{background:var(--plate);color:var(--ink);border:1px solid var(--rule);border-radius:2px;padding:18px;max-width:340px}
+  dialog::backdrop{background:#0008}
+  .banner{border:1px solid var(--rule);border-left:8px solid var(--amber);background:var(--plate);padding:9px 13px;margin-bottom:12px;font-family:var(--t);font-size:14.5px}
+
+  /* ---------- start screen: an engineering drawing sheet ---------- */
+  #splash{position:fixed;inset:0;z-index:100;background:var(--bg);display:none;overflow:auto;padding:14px}
+  #splash.show{display:block}
+  .sheet{max-width:1180px;margin:0 auto;border:2px solid var(--ink);background:var(--plate);min-height:calc(100vh - 28px);display:grid;grid-template-rows:auto 1fr auto;
+         background-image:linear-gradient(var(--rule2) 1px,transparent 1px),linear-gradient(90deg,var(--rule2) 1px,transparent 1px);background-size:28px 28px;background-position:-1px -1px}
+  .sheet h2{margin:0;padding:22px 24px 6px;font-size:clamp(25px,4vw,40px);line-height:1.12;font-weight:700;max-width:22em;background:var(--plate)}
+  .sheet .sub{padding:0 24px 16px;background:var(--plate);border-bottom:2px solid var(--ink);font-family:var(--t);color:var(--mute);max-width:none}
+  .diag{padding:20px 14px;display:flex;align-items:center;justify-content:center}
+  .diag svg{width:100%;max-width:1060px;height:auto}
+  .diag text{fill:var(--ink);font-family:var(--f)}
+  .diag .box{fill:var(--plate);stroke:var(--ink);stroke-width:1.6}
+  .diag .sm{font-size:12.5px;fill:var(--mute)}
+  .diag .ln{stroke:var(--ink);stroke-width:1.6;fill:none}
+  .titleblock{border-top:2px solid var(--ink);background:var(--plate);display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+  .titleblock div{padding:8px 14px;border-right:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+  .titleblock small{display:block;color:var(--mute);font-size:12.5px}
+  .titleblock .go{display:flex;gap:10px;align-items:center;border-right:0;grid-column:1/-1;flex-wrap:wrap}
+
+
+  /* ---------- plain-language layer ---------- */
+  .say{display:grid;grid-template-columns:auto 1fr;gap:18px;align-items:center}
+  .lamp{width:76px;height:76px;border-radius:50%;border:4px solid var(--ink);background:var(--ok);position:relative;flex:none}
+  .lamp.Warning{background:var(--amber)}.lamp.Critical{background:var(--red);animation:pulse 1s ease-in-out infinite}.lamp.off{background:var(--plate2);border-color:var(--rule)}
+  @keyframes pulse{50%{transform:scale(.92)}}
+  .say h2{margin:0;font-size:clamp(22px,3.2vw,32px);line-height:1.15;font-weight:700}
+  .say p{margin:4px 0 0;font-family:var(--t);font-size:16.5px;max-width:60ch}
+  .todo{margin-top:10px;padding:9px 12px;border-left:6px solid var(--amber);background:var(--plate2);font-family:var(--t);font-size:15.5px;display:none}
+  .todo.show{display:block}.todo b{font-family:var(--f)}
+  .three{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));margin-top:14px}
+  .gm{border:1px solid var(--rule);background:var(--plate2);padding:10px 12px;cursor:pointer;text-align:left}
+  .gm:hover{border-color:var(--ink)}
+  .gm h3{margin:0;font-size:16px;font-weight:600;display:flex;justify-content:space-between;gap:8px}
+  .gm .big{font-size:22px;font-weight:700;margin:4px 0 8px}
+  .scale{position:relative;height:16px;border:1px solid var(--ink);background:linear-gradient(90deg,var(--ok) 0 25%,var(--amber) 25% 60%,var(--red) 60% 100%)}
+  .scale i{position:absolute;top:-6px;bottom:-6px;width:4px;background:var(--ink);box-shadow:0 0 0 2px var(--plate);left:0;transition:left .7s}
+  .scale-l{display:flex;justify-content:space-between;color:var(--mute);font-size:12.5px;margin-top:3px}
+  .gm p{margin:6px 0 0;font-family:var(--t);font-size:14px;color:var(--mute)}
+  .info{margin-top:10px;border:1px solid var(--rule);background:var(--plate2);padding:10px 14px;font-family:var(--t);font-size:15px;display:none}
+  .info.show{display:block}.info b{font-family:var(--f);font-size:17px;display:block;margin-bottom:2px}
+  .rig .click{cursor:pointer}.rig .click:hover .part,.rig .click:hover rect{stroke-width:2.6}
+  .rig .sel .part,.rig .sel>rect{stroke:var(--trace);stroke-width:3}
+  .hint{font-family:var(--t);font-size:13.5px;color:var(--mute);margin:6px 0 0}
+  body.simple .ov3{grid-template-columns:1fr}
+  body.simple .adv{display:none!important}
+  .tour li{margin:0 0 10px}.tour b{font-family:var(--f)}
+  dialog.wide{max-width:520px}
+
+  /* ---------- view-only ---------- */
+  body.viewonly .w{opacity:.5;cursor:not-allowed}
+
+  /* ---------- colour layer ---------- */
+  fieldset,.gm,.info,.todo,dialog,.toast{border-radius:8px}
+  .btn,input,select,textarea,.hb{border-radius:6px}
+  header{background:linear-gradient(100deg,var(--head),color-mix(in srgb,var(--head) 70%,var(--accent)))}
+  nav button.active{box-shadow:inset 0 4px 0 var(--accent);color:var(--accent)}
+  legend{color:var(--accent);font-weight:600}
+  fieldset:has(.lamp.Normal),fieldset:has(.lamp.Baseline){border-left:10px solid var(--ok);background:color-mix(in srgb,var(--ok) 9%,var(--plate))}
+  fieldset:has(.lamp.Warning){border-left:10px solid var(--amber);background:color-mix(in srgb,var(--amber) 11%,var(--plate))}
+  fieldset:has(.lamp.Critical){border-left:10px solid var(--red);background:color-mix(in srgb,var(--red) 10%,var(--plate))}
+  .say h2{font-size:clamp(24px,3.4vw,36px)}
+  .lamp{box-shadow:0 0 0 6px color-mix(in srgb,currentColor 0%,transparent),0 0 22px color-mix(in srgb,var(--ok) 55%,transparent)}
+  .lamp.Warning{box-shadow:0 0 22px color-mix(in srgb,var(--amber) 60%,transparent)}
+  .lamp.Critical{box-shadow:0 0 26px color-mix(in srgb,var(--red) 65%,transparent)}
+  .todo{background:var(--plate);border:1px solid var(--rule2)}
+  .gm{background:var(--plate);border-top:6px solid var(--ok)}
+  .gm[data-lv=warn]{border-top-color:var(--amber);background:color-mix(in srgb,var(--amber) 9%,var(--plate))}
+  .gm[data-lv=crit]{border-top-color:var(--red);background:color-mix(in srgb,var(--red) 10%,var(--plate))}
+  .gm[data-lv=warn] .big{color:color-mix(in srgb,var(--amber) 75%,var(--ink))}.gm[data-lv=crit] .big{color:var(--red)}.gm[data-lv=ok] .big{color:var(--ok)}
+  .scale{border-radius:8px;border:0;height:14px}.scale i{border-radius:3px;top:-5px;bottom:-5px;width:6px;margin-left:-1px}
+  .rig .click[data-part=battery] .part{fill:color-mix(in srgb,var(--ok) 26%,var(--plate))}
+  .rig .click[data-part=sensor] .part,.rig .click[data-part=acs] .part{fill:color-mix(in srgb,var(--accent) 24%,var(--plate))}
+  .rig .click[data-part=driver] .part{fill:color-mix(in srgb,#8a5cc2 26%,var(--plate))}
+  .rig .click[data-part=motor] .part{fill:color-mix(in srgb,var(--amber) 32%,var(--plate))}
+  .rig .click[data-part=gearbox] .part{fill:color-mix(in srgb,var(--accent) 16%,var(--plate2))}
+  .rig .click[data-part=nano] .part{fill:color-mix(in srgb,#14a3a3 22%,var(--plate))}
+  .btn.pri{background:var(--accent);border-color:var(--accent);color:#fff}
+  .win{border-left:5px solid var(--ok)}.win.warn,.win.crit{border-left-width:1px}
+  .hb.on{background:#ffffff30}
+  .gm[data-lv=na]{border-top-color:var(--mute)}
+</style>
+</head>
+<body>
+
+<div id="toasts" aria-live="polite"></div>
+
+<dialog id="pindlg">
+  <form method="dialog" id="pinform">
+    <label class="l" for="pininput">Control PIN</label>
+    <input id="pininput" type="password" autocomplete="off" inputmode="numeric">
+    <p class="note" id="pinmsg" style="margin:8px 0 0">The PIN is set by whoever started the server. Without it this panel is view only.</p>
+    <div class="row" style="margin-top:12px"><button class="btn pri" value="ok">Unlock controls</button><button class="btn" value="cancel" formnovalidate>Cancel</button></div>
+  </form>
+</dialog>
+
+<dialog id="tourdlg" class="wide"><form method="dialog">
+  <h3 style="margin:0 0 8px;font-family:var(--f)">How to read this panel</h3>
+  <ol class="tour t" style="padding-left:20px;margin:0">
+    <li><b>The big sentence at the top</b> says whether the motor is fine. Green means fine, amber means look at it soon, red means act now.</li>
+    <li><b>The three meters</b> compare shaking, heat and power use with what is normal for this motor. The black marker should stay in the green part. Click a meter for an explanation.</li>
+    <li><b>The picture of the rig</b> is live. The wheel turns at the real speed, the motor shakes as much as it really shakes, and the wires pulse faster with more current. Click any part to learn what it does.</li>
+    <li><b>Trends</b> shows the last minutes or days as lines. Vertical lines mark alarms.</li>
+    <li><b>Show details</b> (top right) adds the engineering view: alarm lamps, numbers, baseline, validation and storage.</li>
+  </ol>
+  <div class="row" style="margin-top:14px"><button class="btn pri" value="ok">Got it</button></div>
+</form></dialog>
+
+<div id="splash" role="dialog" aria-label="System overview">
+  <div class="sheet">
+    <div>
+      <h2>IoT-based machine health, fault detection and maintenance management system</h2>
+      <p class="sub" style="margin:0">Watches one motor, learns what healthy looks like for it, and tells you early when it stops looking healthy.</p>
+    </div>
+    <div class="diag">
+      <svg viewBox="0 0 1060 300" role="img" aria-label="Signal flow from the sensors to the dashboard">
+        <g class="box">
+          <rect x="10" y="40" width="190" height="150"/><rect x="270" y="40" width="190" height="150"/>
+          <rect x="530" y="40" width="190" height="150"/><rect x="790" y="40" width="190" height="150"/>
+        </g>
+        <g font-size="19" font-weight="700">
+          <text x="24" y="70">Motor and sensors</text><text x="284" y="70">Arduino Nano</text>
+          <text x="544" y="70">NodeMCU ESP8266</text><text x="804" y="70">Server</text>
+        </g>
+        <g class="sm">
+          <text x="24" y="98">SW-420 vibration</text><text x="24" y="118">LM35 temperature</text><text x="24" y="138">ACS712 current</text><text x="24" y="170">TT gear motor on L298N</text>
+          <text x="284" y="98">Reads and filters the sensors</text><text x="284" y="118">Drives the motor</text><text x="284" y="138">Lights the local lamps</text><text x="284" y="170">Sends a reading every 2 s</text>
+          <text x="544" y="98">Wi-Fi gateway</text><text x="544" y="118">Posts each reading</text><text x="544" y="138">Returns the status to the Nano</text>
+          <text x="804" y="98">Scores health vs baseline</text><text x="804" y="118">Classifies faults, raises alerts</text><text x="804" y="138">Stores data, keeps history</text><text x="804" y="170">Serves this panel</text>
+        </g>
+        <g class="ln"><path d="M200 100H270"/><path d="M460 100H530"/><path d="M720 100H790"/><path d="M885 190V250H100V190" stroke-dasharray="5 5"/></g>
+        <g class="sm" text-anchor="middle"><text x="235" y="92">analog</text><text x="495" y="92">serial</text><text x="755" y="92">Wi-Fi</text><text x="500" y="272">Status returns to the lamps and buzzer on the Nano</text></g>
+      </svg>
+    </div>
+    <div class="titleblock">
+      <div><small>Machine</small><span id="sp_m">Loading</span></div>
+      <div><small>Warning and critical temperature</small><span id="sp_t">-</span></div>
+      <div><small>Critical current</small><span id="sp_c">-</span></div>
+      <div><small>Health bands</small>Normal 80 up, Warning 50 to 79, Critical below 50</div>
+      <div><small>Raw data kept</small><span id="sp_r">-</span></div>
+      <div class="go"><button class="btn pri" id="sp_open">Open the panel</button><button class="btn" id="sp_demo">Run a demonstration</button><span class="note">Press Escape to close this sheet. Click the machine tag to bring it back.</span></div>
+    </div>
+  </div>
+</div>
+
+<header>
+  <div class="tag" id="tagbtn" title="Show the system overview sheet" role="button" tabindex="0"><b id="tagid">M-101</b><span id="tagname">Motor test rig</span></div>
+  <div class="fld"><small>Mode</small><strong id="f_mode">Live machine</strong></div>
+  <div class="fld"><small>Data link</small><strong id="f_link">Waiting</strong></div>
+  <div class="fld"><small>Last reading</small><strong id="f_last">none yet</strong></div>
+  <div class="fld"><small>Access</small><strong id="f_acc">Open</strong></div>
+  <div class="fld" id="devfld" style="display:none"><small>Machine</small><select id="devsel" style="width:auto;padding:2px 6px;background:transparent;color:inherit;border-color:#ffffff40"></select></div>
+  <div class="hspace"></div>
+  <div class="hbtns">
+    <button class="hb" id="unlock" style="display:none">Unlock controls</button>
+    <button class="hb" id="bell" aria-pressed="false">Phone alerts off</button>
+    <button class="hb w" id="demobtn">Start demo</button>
+    <a class="hb" href="/manager" style="text-decoration:none" title="Website-style dashboard for managers and workers">Manager view</a>
+    <button class="hb" id="viewbtn" title="Switch between the simple and the detailed panel">Show details</button>
+    <button class="hb" id="tourbtn">How to read this</button>
+    <button class="hb" id="themebtn">Night view</button>
+  </div>
+</header>
+
+<div id="demobar" role="region" aria-label="Demonstration controls">
+  <span class="lead">Demonstration</span><span class="ph" id="demophase"></span>
+  <span id="demomodes" style="display:contents"></span>
+  <button class="btn w" id="demofix">Fix and verify</button>
+  <button class="btn warnb w" id="demostop">Stop demo</button>
+</div>
+
+<div class="annun adv" role="region" aria-label="Alarm windows">
+  <div class="wins" id="wins"></div>
+  <div class="annbtns"><button class="btn sm" id="ackall">Acknowledge</button><button class="btn sm" id="lamptest">Test lamps</button></div>
+</div>
+
+<nav id="tabs">
+  <button data-tab="overview" class="active">Overview</button>
+  <button data-tab="trends">Trends</button>
+  <button data-tab="alarms">Alarms and faults</button>
+  <button data-tab="maint">Maintenance</button>
+  <button class="adv" data-tab="baseline">Baseline</button>
+  <button class="adv" data-tab="validation">Validation</button>
+  <button class="adv" data-tab="data">Data and reports</button>
+</nav>
+
+<main>
+<!-- ===================== OVERVIEW ===================== -->
+<section id="overview" class="active">
+  <fieldset style="margin-bottom:12px">
+    <legend>Right now</legend>
+    <div class="say"><div class="lamp off" id="lamp"></div>
+      <div><h2 id="say_h">Waiting for the machine</h2><p id="say_p">As soon as the first reading arrives, this sentence tells you in plain words how the motor is doing.</p></div></div>
+    <div class="todo" id="todo"><b>What to do: </b><span id="todo_t"></span></div>
+    <div class="three">
+      <button class="gm" data-g="vib" type="button"><h3>Shaking <span id="g_vib_v" class="note"></span></h3><div class="big" id="g_vib_w">-</div><div class="scale"><i id="g_vib_i"></i></div><div class="scale-l"><span>calm</span><span>too much</span></div><p>How much the motor vibrates. Click to learn more.</p></button>
+      <button class="gm" data-g="temp" type="button"><h3>Heat <span id="g_temp_v" class="note"></span></h3><div class="big" id="g_temp_w">-</div><div class="scale"><i id="g_temp_i"></i></div><div class="scale-l"><span>cool</span><span>too hot</span></div><p>How warm the motor body is. Click to learn more.</p></button>
+      <button class="gm" data-g="cur" type="button"><h3>Power use <span id="g_cur_v" class="note"></span></h3><div class="big" id="g_cur_w">-</div><div class="scale"><i id="g_cur_i"></i></div><div class="scale-l"><span>light</span><span>overloaded</span></div><p>How hard the motor pulls on the battery. Click to learn more.</p></button>
+    </div>
+    <div class="info" id="info"></div>
+  </fieldset>
+  <div class="grid ov1">
+    <fieldset>
+      <legend>Rig view</legend>
+      <svg class="rig" id="rig" viewBox="0 0 760 420" role="img" aria-label="Live schematic of the motor rig">
+        <!-- power path -->
+        <g class="click" data-part="battery"><rect class="part" x="20" y="30" width="120" height="60"/><text x="80" y="55" text-anchor="middle" font-size="15" font-weight="600">Battery</text><text x="80" y="75" text-anchor="middle" class="cap">2 x 18650</text></g>
+        <g class="click" data-part="acs"><rect class="part" x="190" y="30" width="120" height="60"/><text x="250" y="55" text-anchor="middle" font-size="15" font-weight="600">Current sensor</text><text x="250" y="75" text-anchor="middle" class="cap">ACS712</text></g>
+        <g class="click" data-part="driver"><rect class="part" x="360" y="30" width="130" height="60"/><text x="425" y="55" text-anchor="middle" font-size="15" font-weight="600">Motor driver</text><text x="425" y="75" text-anchor="middle" class="cap">L298N</text></g>
+        <path class="wire" d="M140 60H190M310 60H360"/>
+        <path class="flow" id="flow1" d="M140 60H190M310 60H360"/>
+        <path class="wire" d="M410 90V150M440 90V150"/>
+        <path class="flow" id="flow2" d="M410 90V150M440 90V150"/>
+        <!-- motor, gearbox, wheel -->
+        <g id="motorg" class="shake">
+          <g class="click" data-part="motor"><rect class="part" x="300" y="165" width="110" height="70"/>
+          <rect class="heat" id="heat" x="300" y="165" width="110" height="70"/>
+          <text x="355" y="204" text-anchor="middle" font-size="15" font-weight="600">Motor</text></g>
+          <rect class="part" x="410" y="150" width="90" height="100"/><text x="455" y="205" text-anchor="middle" font-size="15" font-weight="600">Gearbox</text>
+          <rect class="part" x="500" y="190" width="40" height="20"/>
+          <rect class="part" x="435" y="250" width="40" height="12" style="fill:var(--ink)"/>
+          <rect class="part" x="325" y="235" width="40" height="9" style="fill:var(--ink)"/>
+        </g>
+        <g class="click" data-part="wheel"><g class="wheel" id="wheel">
+          <circle cx="610" cy="200" r="80" fill="var(--plate2)" stroke="var(--ink)" stroke-width="10"/>
+          <circle cx="610" cy="200" r="62" fill="none" stroke="var(--rule)" stroke-width="1.4"/>
+          <g stroke="var(--ink)" stroke-width="3"><path d="M610 200V140M610 200L667 181M610 200L645 249M610 200L575 249M610 200L553 181"/></g>
+          <circle cx="610" cy="200" r="14" fill="var(--ink)"/>
+        </g></g>
+        <text x="610" y="302" text-anchor="middle" font-size="15" font-weight="600">Wheel</text>
+        <!-- leaders and readouts -->
+        <path class="lead" d="M250 90V112"/>
+        <g class="co click" id="co_cur" data-part="cur"><rect x="170" y="112" width="160" height="56"/><text x="182" y="132" class="cap">Current</text><text x="182" y="158" class="v"><tspan id="rv_cur">--</tspan><tspan font-size="14" dx="4">A</tspan></text></g>
+        <path class="lead" d="M455 262V292"/>
+        <g class="co click" id="co_vib" data-part="vib"><rect x="375" y="292" width="170" height="56"/><text x="387" y="312" class="cap">Vibration at the gearbox</text><text x="387" y="338" class="v"><tspan id="rv_vib">--</tspan><tspan font-size="14" dx="4">changes/s</tspan></text></g>
+        <path class="lead" d="M345 244V292"/>
+        <g class="co click" id="co_temp" data-part="temp"><rect x="190" y="292" width="170" height="56"/><text x="202" y="312" class="cap">Motor temperature</text><text x="202" y="338" class="v"><tspan id="rv_temp">--</tspan><tspan font-size="14" dx="4">°C</tspan></text></g>
+        <text x="610" y="324" text-anchor="middle" class="cap">Speed <tspan id="rv_spd" style="font-weight:700;fill:var(--ink)">--</tspan> % of full</text>
+        <!-- link strip -->
+        <rect class="part" x="20" y="372" width="150" height="34"/><text x="95" y="394" text-anchor="middle" font-size="14">Nano and ESP8266</text>
+        <path class="wire" d="M170 389H300" stroke-dasharray="4 4"/><text x="235" y="383" text-anchor="middle" class="cap">Wi-Fi</text>
+        <rect class="part" x="300" y="372" width="110" height="34"/><text x="355" y="394" text-anchor="middle" font-size="14">Server</text>
+      </svg>
+      <p class="hint">Click any part of the picture to see what it does.</p>
+    </fieldset>
+
+    <fieldset>
+      <legend>Machine health</legend>
+      <div class="health">
+        <svg class="meter" viewBox="0 0 78 268" aria-hidden="true">
+          <rect x="22" y="14" width="22" height="48" fill="var(--ok)" opacity=".9"/>
+          <rect x="22" y="62" width="22" height="72" fill="var(--amber)"/>
+          <rect x="22" y="134" width="22" height="120" fill="var(--red)" opacity=".92"/>
+          <rect x="22" y="14" width="22" height="240" fill="none" stroke="var(--ink)" stroke-width="1.4"/>
+          <g stroke="var(--ink)" stroke-width="1.4"><path d="M18 14h30M18 62h30M18 134h30M18 254h30"/></g>
+          <text x="50" y="18">100</text><text x="50" y="66">80</text><text x="50" y="138">50</text><text x="50" y="258">0</text>
+          <g class="ptr" id="ptr" style="transform:translateY(254px)"><path d="M2 0l16 -8v16z" fill="var(--ink)"/></g>
+        </svg>
+        <div>
+          <div class="bigscore"><span id="score">--</span><small>of 100</small></div>
+          <div class="stword" id="stword">No data</div>
+          <div id="faulttxt" class="t" style="min-height:2.6em">Waiting for the first reading.</div>
+          <hr class="rule">
+          <dl class="kv">
+            <dt>Maintenance priority</dt><dd id="prio">none</dd>
+            <dt>Outlook</dt><dd id="outlook" style="max-width:15em">stable</dd>
+          </dl>
+          <p class="note" id="maincause" style="margin:10px 0 0"></p>
+        </div>
+      </div>
+    </fieldset>
+  </div>
+
+  <fieldset class="adv" style="margin-top:12px">
+    <legend>Measurements against this machine's normal</legend>
+    <div class="tw"><table>
+      <thead><tr><th>Measurement</th><th class="n">Now</th><th class="n">Normal at this speed</th><th>How far from normal</th><th class="n">Score cost</th><th>Last 3 minutes</th></tr></thead>
+      <tbody>
+        <tr><td><b>Vibration</b><div class="note">changes per second</div></td><td class="n"><b id="m_vib">--</b></td><td class="n" id="n_vib">no baseline</td><td><div class="dev"><i id="b_vib"></i></div><div class="note" id="d_vib" style="margin-top:2px"></div></td><td class="n" id="p_vib">-</td><td><div class="spk"><canvas id="sp_vib"></canvas></div></td></tr>
+        <tr><td><b>Temperature</b><div class="note">degrees C</div></td><td class="n"><b id="m_temp">--</b></td><td class="n" id="n_temp">no baseline</td><td><div class="dev"><i id="b_temp"></i></div><div class="note" id="d_temp" style="margin-top:2px"></div></td><td class="n" id="p_temp">-</td><td><div class="spk"><canvas id="sp_temp"></canvas></div></td></tr>
+        <tr><td><b>Current</b><div class="note">amperes</div></td><td class="n"><b id="m_cur">--</b></td><td class="n" id="n_cur">no baseline</td><td><div class="dev"><i id="b_cur"></i></div><div class="note" id="d_cur" style="margin-top:2px"></div></td><td class="n" id="p_cur">-</td><td><div class="spk"><canvas id="sp_cur"></canvas></div></td></tr>
+        <tr><td><b>Motor speed</b><div class="note">PWM, 0 to 255</div></td><td class="n"><b id="m_pwm">--</b></td><td class="n">set by the Nano</td><td class="note">Each speed has its own baseline</td><td class="n">-</td><td></td></tr>
+      </tbody>
+    </table></div>
+    <p class="note" style="margin:8px 0 0">The ticks on the bar mark 2.5 and 6 times the normal spread. Past the first tick the sensor is flagged as Warning, past the second as Critical.</p>
+  </fieldset>
+
+  <div class="grid ov3" style="margin-top:12px">
+    <fieldset><legend>Event log</legend><ul class="ev" id="evlist"><li class="none">No events yet.</li></ul></fieldset>
+    <fieldset class="adv"><legend>Reliability</legend><dl class="kv" id="kpikv"><dt>Running time</dt><dd>-</dd></dl></fieldset>
+  </div>
+</section>
+
+<!-- ===================== TRENDS ===================== -->
+<section id="trends">
+  <fieldset>
+    <legend>Strip chart</legend>
+    <div class="row" style="margin-bottom:6px">
+      <div><label class="l" for="range">Time range</label>
+        <select id="range" style="width:auto">
+          <option value="5">Last 5 minutes</option><option value="15" selected>Last 15 minutes</option><option value="60">Last hour</option>
+          <option value="360">Last 6 hours (1-minute averages)</option><option value="1440">Last 24 hours (1-minute averages)</option><option value="10080">Last 7 days (1-minute averages)</option>
+        </select></div>
+      <span class="note" id="rangenote"></span>
+    </div>
+    <div class="strip"><h4>Vibration, changes per second</h4><div class="cb"><canvas id="c_vib"></canvas></div></div>
+    <div class="strip"><h4>Temperature, degrees C</h4><div class="cb"><canvas id="c_temp"></canvas></div></div>
+    <div class="strip"><h4>Current, amperes</h4><div class="cb"><canvas id="c_cur"></canvas></div></div>
+    <div class="strip"><h4>Health score</h4><div class="cb"><canvas id="c_score"></canvas></div></div>
+    <ul class="flags" id="flaglist"></ul>
+    <p class="note" style="margin:10px 0 0">Vertical lines mark alarms, maintenance and validation runs. Solid is an alarm, dashed is maintenance or a run.</p>
+  </fieldset>
+</section>
+
+<!-- ===================== ALARMS ===================== -->
+<section id="alarms">
+  <div class="grid two">
+    <fieldset><legend>Detected faults</legend><div class="tw"><table><thead><tr><th>Time</th><th>Fault</th><th>Severity</th><th>State</th></tr></thead><tbody id="faultrows"></tbody></table></div></fieldset>
+    <fieldset><legend>Alarm history</legend><div class="tw"><table><thead><tr><th>Time</th><th>Message</th><th></th></tr></thead><tbody id="alertrows"></tbody></table></div></fieldset>
+  </div>
+</section>
+
+<!-- ===================== MAINTENANCE ===================== -->
+<section id="maint">
+  <div class="grid two" style="margin-bottom:12px">
+    <fieldset>
+      <legend>Log maintenance</legend>
+      <form id="mform" class="formgrid">
+        <div><label class="l">Technician</label><input name="technician"></div>
+        <div><label class="l">Action taken</label><input name="action" required placeholder="For example: tightened the motor mount"></div>
+        <div><label class="l">Parts replaced</label><input name="parts"></div>
+        <div><label class="l">Cost</label><input name="cost" type="number" step="0.01"></div>
+        <div class="full"><label class="l">Notes</label><textarea name="notes"></textarea></div>
+        <div class="full"><button class="btn pri w" type="submit">Save maintenance record</button></div>
+      </form>
+      <p class="note" style="margin:10px 0 0">After saving, run the motor for about a minute and press Verify in the history table. The system then compares the machine with its healthy baseline.</p>
+    </fieldset>
+    <fieldset>
+      <legend>Service interval</legend>
+      <div id="svc"></div>
+      <hr class="rule">
+      <dl class="kv"><dt>Maintenance priority now</dt><dd id="prio2">none</dd></dl>
+    </fieldset>
+  </div>
+  <fieldset><legend>Maintenance history and post-maintenance check</legend>
+    <div class="tw"><table><thead><tr><th>Date</th><th>Technician</th><th>Action</th><th>Parts</th><th class="n">Cost</th><th class="n">Before</th><th class="n">After</th><th>Result</th></tr></thead><tbody id="mrows"></tbody></table></div>
+  </fieldset>
+</section>
+
+<!-- ===================== BASELINE ===================== -->
+<section id="baseline">
+  <div id="baseDemo" class="banner" style="display:none">The demonstration learns its own baseline, so these controls are locked until you stop it.</div>
+  <fieldset style="margin-bottom:12px">
+    <legend>Record the healthy baseline</legend>
+    <ol class="t" style="margin:0 0 10px 18px;padding:0;line-height:1.7">
+      <li>Fix the sensors firmly and make sure the wheel carries no extra weight.</li>
+      <li>Run the motor for 3 to 5 minutes so it reaches its normal warm temperature.</li>
+      <li>Press Start recording and leave the motor at a steady speed for 3 to 5 minutes.</li>
+      <li>Press Stop and save. The system learns the normal range for that speed.</li>
+    </ol>
+    <div class="row" style="align-items:center">
+      <button class="btn pri w" id="bstart">Start recording</button><button class="btn w" id="bstop">Stop and save</button>
+      <button class="btn warnb w" id="bclear">Clear baseline</button><button class="btn warnb w" id="breset">Delete stored readings</button>
+      <span id="bstate" class="note"></span>
+    </div>
+  </fieldset>
+  <fieldset><legend>Saved baselines</legend>
+    <div class="tw"><table><thead><tr><th>PWM</th><th class="n">Readings</th><th class="n">Vibration</th><th class="n">Temperature</th><th class="n">Current</th></tr></thead><tbody id="brows"></tbody></table></div>
+    <p class="note" style="margin:8px 0 0">Each cell shows the mean and the spread (standard deviation) measured while the machine was healthy.</p>
+  </fieldset>
+</section>
+
+<!-- ===================== VALIDATION ===================== -->
+<section id="validation">
+  <div class="grid two" style="margin-bottom:12px">
+    <fieldset>
+      <legend>Start a run</legend>
+      <p class="note" style="margin:0 0 10px">Tell the system what you are about to do to the machine. It records when the fault was really introduced, then measures how long the system took to raise an alarm. Control runs with a healthy machine count false alarms.</p>
+      <div class="formgrid">
+        <div class="full"><label class="l" for="expkind">What you are doing</label><select id="expkind"></select></div>
+        <div class="full"><label class="l" for="expnote">Note (optional)</label><input id="expnote" placeholder="For example: 5 g coin taped to the rim"></div>
+        <div class="full row" style="align-items:center"><button class="btn pri w" id="expstart">Start run</button><button class="btn w" id="expend">End run</button><span class="note" id="expcur"></span></div>
+      </div>
+      <p class="note" id="exphint" style="margin:10px 0 0"></p>
+      <p class="note" style="margin:8px 0 0">In demonstration mode the scenario buttons log their own runs.</p>
+    </fieldset>
+    <fieldset>
+      <legend>Detection performance</legend>
+      <dl class="kv" id="expsum"></dl>
+      <hr class="rule"><a class="btn" id="x_exp" href="#">Download runs (CSV)</a>
+    </fieldset>
+  </div>
+  <fieldset><legend>Runs</legend>
+    <div class="tw"><table><thead><tr><th>Started</th><th>Run</th><th class="n">Length</th><th>Detected as</th><th class="n">Delay</th><th class="n">False alarms</th><th>Source</th></tr></thead><tbody id="exprows"></tbody></table></div>
+  </fieldset>
+</section>
+
+<!-- ===================== DATA ===================== -->
+<section id="data">
+  <div class="grid two">
+    <fieldset>
+      <legend>Storage and retention</legend>
+      <dl class="kv" id="stokv"></dl>
+      <hr class="rule">
+      <p class="note" style="margin:0 0 10px" id="stonote"></p>
+      <button class="btn w" id="cleanbtn">Run cleanup now</button>
+      <span class="note" id="cleanmsg"></span>
+    </fieldset>
+    <fieldset>
+      <legend>Downloads and report</legend>
+      <div class="row" style="margin-bottom:10px">
+        <div><label class="l" for="exprange">Readings from</label>
+          <select id="exprange" style="width:auto"><option value="0">All stored data</option><option value="15">Last 15 minutes</option><option value="60">Last hour</option><option value="1440">Last 24 hours</option></select></div>
+      </div>
+      <div class="row" style="margin-bottom:14px"><a class="btn" id="x_read" href="#">Readings (CSV)</a><a class="btn" id="x_ev" href="#">Faults and alerts (CSV)</a><a class="btn" id="x_mt" href="#">Maintenance (CSV)</a></div>
+      <a class="btn pri" id="x_rep" href="#" target="_blank" rel="noopener">Open the condition report</a>
+      <p class="note" style="margin:8px 0 0">The report is one printable page. Use Print, then Save as PDF.</p>
+    </fieldset>
+    <fieldset>
+      <legend>Failure handling</legend>
+      <dl class="kv" id="failkv"></dl>
+    </fieldset>
+    <fieldset>
+      <legend>Access and security</legend>
+      <dl class="kv" id="seckv"></dl>
+      <p class="note" style="margin:10px 0 0">Set ADMIN_PIN before starting the server to make shared links view only, and API_KEY so that only your NodeMCU can send readings.</p>
+    </fieldset>
+  </div>
+</section>
+</main>
+
+<script src="/static/chart.umd.js"></script>
+<script>
+/* ============ helpers ============ */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clock = ts => new Date(ts * 1000).toLocaleTimeString([], {hour12:false});
+const stamp = ts => new Date(ts * 1000).toLocaleString([], {hour12:false, month:'short', day:'numeric', hour:'2-digit', minute:'2-digit', second:'2-digit'});
+const cssv = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const dur = s => s == null ? '-' : s < 90 ? Math.round(s) + ' s' : s < 5400 ? Math.round(s / 60) + ' min' : (s / 3600).toFixed(1) + ' h';
+const store = {
+  get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch(e){} },
+  sget(k){ try { return sessionStorage.getItem(k); } catch(e){ return null; } }, sset(k,v){ try { sessionStorage.setItem(k,v); } catch(e){} }
+};
+let PIN = store.sget('pin') || '';
+async function api(path, opts) {
+  opts = opts || {}; opts.headers = Object.assign({}, opts.headers);
+  if (PIN) opts.headers['X-Admin-Pin'] = PIN;
+  const r = await fetch(path, opts);
+  if (!r.ok) { let m = await r.text(); try { m = JSON.parse(m).detail || m; } catch(e){} throw new Error(m); }
+  return r.json();
+}
+const post = (p, body) => api(p, {method:'POST', headers:{'Content-Type':'application/json'}, body: body ? JSON.stringify(body) : undefined});
+
+let tab = 'overview', AUTH = {admin:true, pin_required:false}, demo = {active:false, modes:[]}, M = null, LIVE = null, KPI = null;
+let selDev = 'MOTOR_01';
+const dev = () => demo.active ? 'DEMO_MOTOR' : selDev;
+const dq = () => 'device_id=' + encodeURIComponent(dev());
+let cfg = {temp_warn:45, temp_crit:60, current_crit:1.5, offline_after_s:20};
+
+/* ============ toasts, sound, phone alerts ============ */
+function toast(title, text, kind, ms) {
+  const el = document.createElement('div'); el.className = 'toast ' + (kind || '');
+  el.innerHTML = '<b>' + esc(title) + '</b>' + esc(text || '');
+  $('#toasts').appendChild(el); setTimeout(() => el.remove(), ms || 6500);
+}
+let audioCtx = null, alertsOn = false;
+function beep(kind) {
+  if (!audioCtx) return;
+  try {
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = 'square'; o.frequency.value = kind === 'Critical' ? 880 : 620;
+    g.gain.setValueAtTime(.0001, audioCtx.currentTime); g.gain.exponentialRampToValueAtTime(.12, audioCtx.currentTime + .02);
+    g.gain.exponentialRampToValueAtTime(.0001, audioCtx.currentTime + (kind === 'Critical' ? .7 : .35));
+    o.connect(g); g.connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + .75);
+  } catch(e){}
+}
+function setBell(on) { alertsOn = on; $('#bell').textContent = on ? 'Phone alerts on' : 'Phone alerts off'; $('#bell').classList.toggle('on', on); $('#bell').setAttribute('aria-pressed', on); }
+$('#bell').onclick = async () => {
+  if (alertsOn) { setBell(false); store.set('alerts_on', '0'); return; }
+  try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); await audioCtx.resume(); } catch(e){}
+  let perm = 'unsupported';
+  try { if ('Notification' in window) perm = Notification.permission === 'default' ? await Notification.requestPermission() : Notification.permission; } catch(e){}
+  setBell(true); store.set('alerts_on', '1'); beep('Warning');
+  toast('Phone alerts on', perm === 'granted' ? 'This device will pop up, beep and vibrate on a new alarm while the page is open.' : 'On-screen pop-ups, sound and vibration are on. Browser notifications are not allowed here.', 'Normal');
+};
+function onNewAlert(a) {
+  const k = a.status;
+  toast(k === 'Normal' ? 'Back to normal' : k + ' alarm', a.message, k, k === 'Critical' ? 12000 : 7000);
+  if (!alertsOn) return;
+  beep(k);
+  try { if (navigator.vibrate) navigator.vibrate(k === 'Critical' ? [300,120,300,120,300] : [200]); } catch(e){}
+  try { if ('Notification' in window && Notification.permission === 'granted' && document.hidden) new Notification('Machine alarm: ' + k, {body: a.message}); } catch(e){}
+}
+
+/* ============ theme ============ */
+function applyTheme(t) {
+  if (t === 'night') document.documentElement.setAttribute('data-theme', 'night'); else document.documentElement.removeAttribute('data-theme');
+  $('#themebtn').textContent = t === 'night' ? 'Day view' : 'Night view';
+  rebuildCharts();
+}
+$('#themebtn').onclick = () => { const n = document.documentElement.getAttribute('data-theme') === 'night' ? 'day' : 'night'; store.set('theme', n); applyTheme(n); };
+
+/* ============ access ============ */
+function applyAccess() {
+  const view = AUTH.pin_required && !AUTH.admin;
+  document.body.classList.toggle('viewonly', view);
+  document.querySelectorAll('.w').forEach(b => { b.disabled = view; b.title = view ? 'View only. Unlock controls with the PIN.' : ''; });
+  $('#unlock').style.display = view ? '' : 'none';
+  const f = $('#f_acc'); f.textContent = !AUTH.pin_required ? 'Open' : (AUTH.admin ? 'Controls unlocked' : 'View only'); f.className = view ? 'amb' : '';
+}
+async function refreshAuth() { try { AUTH = await api('/api/auth'); } catch(e){} applyAccess(); }
+$('#unlock').onclick = () => { $('#pininput').value = ''; $('#pindlg').showModal(); };
+$('#pinform').addEventListener('submit', async e => {
+  if (e.submitter && e.submitter.value === 'ok') {
+    PIN = $('#pininput').value; store.sset('pin', PIN); await refreshAuth();
+    toast(AUTH.admin ? 'Controls unlocked' : 'Wrong PIN', AUTH.admin ? 'You can now start, stop and change things.' : 'The PIN did not match. This panel stays view only.', AUTH.admin ? 'Normal' : 'Warning');
+    if (!AUTH.admin) { PIN = ''; store.sset('pin', ''); }
+  }
+});
+
+/* ============ tabs ============ */
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => selectTab(b.dataset.tab));
+function selectTab(t) {
+  tab = t;
+  document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('active', x.dataset.tab === t));
+  document.querySelectorAll('section').forEach(s => s.classList.toggle('active', s.id === t));
+  refreshTab();
+}
+
+/* ============ annunciator ============ */
+const WINDOWS = [['vib','Vibration high'],['temp','Temperature high'],['cur','Current high'],['health','Health low'],['sensor','Sensor fault'],['link','Data link'],['base','Baseline'],['svc','Service due']];
+$('#wins').innerHTML = WINDOWS.map(([id, n]) => `<div class="win" id="w_${id}"><b>${n}</b><span>-</span></div>`).join('');
+let acked = new Set(), lampTest = false;
+function annStates(d) {
+  const r = d.reading, w = d.why, S = {};
+  const lvl = (z, a = 2.5, b = 6) => z >= b ? 'crit' : z >= a ? 'warn' : 'off';
+  const worse = (x, y) => (x === 'crit' || y === 'crit') ? 'crit' : (x === 'warn' || y === 'warn') ? 'warn' : 'off';
+  S.vib = w ? [lvl(w.vib.z), w.vib.z.toFixed(1) + ' x normal spread'] : ['off', 'no reference yet'];
+  if (typeof noTemp === 'function' && noTemp()) S.temp = ['off', 'not fitted'];
+  else S.temp = [worse(r.temp >= cfg.temp_crit ? 'crit' : r.temp >= cfg.temp_warn ? 'warn' : 'off', w ? lvl(w.temp.z) : 'off'), r.temp.toFixed(1) + ' °C'];
+  S.cur = [worse(r.current >= cfg.current_crit ? 'crit' : 'off', w ? lvl(Math.abs(w.cur.z)) : 'off'), r.current.toFixed(2) + ' A'];
+  S.health = [r.status === 'Critical' ? 'crit' : r.status === 'Warning' ? 'warn' : 'off', 'score ' + Math.round(r.score)];
+  S.sensor = r.status === 'Sensor fault' ? ['warn', 'check the wiring'] : ['off', 'readings plausible'];
+  const age = d.age_s;
+  S.link = demo.active ? ['off', 'simulated'] : (d.offline || age > cfg.offline_after_s) ? ['crit', 'no data for ' + dur(age)] : age > 8 ? ['warn', 'slow, ' + Math.round(age) + ' s'] : ['off', 'receiving'];
+  S.base = d.recording ? ['warn', 'recording now'] : d.baselines === 0 ? ['warn', 'not recorded'] : ['off', d.baselines + ' speed(s) learned'];
+  S.svc = KPI ? (KPI.service_due ? ['warn', 'overdue'] : ['off', 'in ' + KPI.service_due_in_h.toFixed(0) + ' running h']) : ['off', '-'];
+  return S;
+}
+function renderAnn(S) {
+  WINDOWS.forEach(([id]) => {
+    const [st, txt] = S[id] || ['off', '-'];
+    const el = $('#w_' + id), active = st !== 'off';
+    if (!active) acked.delete(id);
+    el.className = 'win' + (st === 'warn' ? ' warn' : st === 'crit' ? ' crit' : '') + (active && !acked.has(id) ? ' blink' : '') + (lampTest ? ' test' : '');
+    el.querySelector('span').textContent = txt;
+  });
+  ANN = S;
+}
+let ANN = {};
+$('#ackall').onclick = async () => {
+  Object.keys(ANN).forEach(id => { if (ANN[id][0] !== 'off') acked.add(id); });
+  Object.keys(ANN).length && renderAnn(ANN);
+  if (AUTH.admin) { try { const a = await api('/api/alerts?limit=30&' + dq()); await Promise.all(a.filter(x => !x.acknowledged).map(x => post('/api/alerts/' + x.id + '/ack'))); } catch(e){} }
+};
+$('#lamptest').onclick = () => { lampTest = true; renderAnn(ANN); setTimeout(() => { lampTest = false; renderAnn(ANN); }, 2500); };
+
+/* ============ rig view ============ */
+function renderRig(d) {
+  const r = d.reading, w = d.why, rig = $('#rig');
+  const spin = r.pwm > 0 ? Math.max(.25, 2.8 - r.pwm / 255 * 2.5) : 2;
+  rig.style.setProperty('--spin', spin.toFixed(2) + 's'); rig.style.setProperty('--spinstate', r.pwm > 0 ? 'running' : 'paused');
+  const ratio = r.vib / ((w && w.vib.mean) || 600);
+  const amp = r.pwm > 0 ? clamp((ratio - 1) * 3, 0, 4) + .4 : 0;
+  rig.style.setProperty('--amp', amp.toFixed(2)); rig.style.setProperty('--shakestate', r.pwm > 0 ? 'running' : 'paused');
+  const flow = clamp(2.4 - r.current * 2, .35, 2.4);
+  rig.style.setProperty('--flow', flow.toFixed(2) + 's'); rig.style.setProperty('--flowstate', r.current > .03 ? 'running' : 'paused');
+  const heat = $('#heat'); heat.style.opacity = (clamp((r.temp - 30) / Math.max(1, cfg.temp_crit - 30), 0, 1) * .8).toFixed(2); heat.style.fill = r.temp >= cfg.temp_warn ? cssv('--red') : cssv('--amber');
+  $('#rv_vib').textContent = Math.round(r.vib); $('#rv_temp').textContent = r.temp.toFixed(1); $('#rv_cur').textContent = r.current.toFixed(2); $('#rv_spd').textContent = Math.round(r.pwm / 255 * 100);
+  ['vib','temp','cur'].forEach(k => { $('#co_' + k).setAttribute('class', 'co click ' + (ANN[k] ? ANN[k][0] : '')); });
+}
+
+/* ============ overview content ============ */
+function pctxt(n, d) { return n == null ? '-' : n.toFixed(d) ; }
+function renderHealth(d) {
+  const r = d.reading, st = r.status;
+  $('#score').textContent = Math.round(r.score);
+  $('#ptr').style.transform = `translateY(${(254 - clamp(r.score, 0, 100) * 2.4).toFixed(1)}px)`;
+  const sw = $('#stword'); sw.textContent = st === 'Baseline' ? 'Learning baseline' : st; sw.className = 'stword ' + st;
+  $('#faulttxt').textContent = r.fault || (st === 'Baseline' ? 'Recording the normal range for this machine.' : 'No abnormal condition detected.');
+  const p = d.priority || {}; $('#prio').textContent = p.level && p.level !== 'None' ? p.level : 'none'; $('#prio2').textContent = $('#prio').textContent;
+  const t = d.trend; let out = 'stable';
+  if (t && t.to_warning_min != null && t.to_warning_min <= 180) out = 'Warning in about ' + dur(t.to_warning_min * 60);
+  else if (t && t.to_critical_min != null && t.to_critical_min <= 180) out = 'Critical in about ' + dur(t.to_critical_min * 60);
+  else if (t && t.slope_per_min < -0.3) out = 'falling ' + Math.abs(t.slope_per_min).toFixed(1) + ' points per minute';
+  else if (st === 'Warning' || st === 'Critical') out = 'already outside normal';
+  $('#outlook').textContent = out;
+  const w = d.why; let cause = '';
+  if (w && (st === 'Warning' || st === 'Critical')) {
+    const arr = [['Vibration', w.vib], ['Temperature', w.temp], ['Current', w.cur]].sort((a, b) => b[1].pts - a[1].pts);
+    if (arr[0][1].pts > 0) cause = 'Main cause: ' + arr[0][0].toLowerCase() + ', ' + Math.abs(arr[0][1].z).toFixed(1) + ' times its normal spread, costing ' + Math.round(arr[0][1].pts) + ' of the 100 points.';
+  }
+  $('#maincause').textContent = cause;
+}
+function renderTable(d) {
+  const r = d.reading, w = d.why;
+  $('#m_vib').textContent = Math.round(r.vib); $('#m_temp').textContent = r.temp.toFixed(1); $('#m_cur').textContent = r.current.toFixed(2); $('#m_pwm').textContent = r.pwm;
+  const rows = [['vib', 0, v => Math.round(v)], ['temp', 1, v => v.toFixed(1)], ['cur', 2, v => v.toFixed(2)]];
+  rows.forEach(([k, , f]) => {
+    const b = $('#b_' + k), dd = $('#d_' + k);
+    if (!w) { $('#n_' + k).textContent = 'no baseline'; b.style.width = '0'; dd.textContent = 'Record a baseline to compare'; $('#p_' + k).textContent = '-'; return; }
+    const x = w[k]; $('#n_' + k).textContent = f(x.mean) + ' ± ' + f(x.std);
+    const z = k === 'cur' ? Math.abs(x.z) : Math.max(0, x.z);
+    b.style.width = (clamp(z, 0, 10) / 10 * 100) + '%'; b.className = z >= 6 ? 'crit' : z >= 2.5 ? 'warn' : '';
+    dd.textContent = (x.z >= 0 ? '+' : '') + x.z.toFixed(1) + ' times normal spread' + (k !== 'cur' && x.z < 0 ? ' (lower is fine)' : '');
+    $('#p_' + k).textContent = x.pts > 0 ? '-' + Math.round(x.pts) + ' pts' : '0';
+  });
+}
+async function refreshEvents() {
+  const a = await api('/api/alerts?limit=8&' + dq());
+  $('#evlist').innerHTML = a.length ? a.map(x => `<li><time>${clock(x.ts)}</time><span><i class="sq ${esc(x.status)}"></i>${esc(x.message)}</span></li>`).join('') : '<li class="none">No events yet. Alarms and recoveries appear here.</li>';
+}
+async function refreshKpi() {
+  KPI = await api('/api/kpi?' + dq());
+  const k = KPI, p = v => v == null ? '-' : v.toFixed(0) + '%';
+  $('#kpikv').innerHTML = [
+    ['Running time', k.run_h < 1 ? Math.round(k.run_h * 60) + ' min' : k.run_h.toFixed(1) + ' h'], ['Time in Normal', p(k.normal_pct)], ['Time in Warning or Critical', k.run_h ? ((k.warning_pct || 0) + (k.critical_pct || 0)).toFixed(0) + '%' : '-'],
+    ['Faults detected', k.faults + (k.open_faults ? ' (' + k.open_faults + ' open)' : '')], ['Mean time to repair', dur(k.mttr_s)],
+    ['Running time between faults', k.mtbf_h == null ? '-' : (k.mtbf_h < 1 ? Math.round(k.mtbf_h * 60) + ' min' : k.mtbf_h.toFixed(1) + ' h')],
+    ['Running hours since service', k.since_service_h.toFixed(1) + ' of ' + k.service_interval_h]
+  ].map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('');
+  const frac = clamp(k.since_service_h / k.service_interval_h, 0, 1);
+  $('#svc').innerHTML = `<div>${k.service_due ? 'Service is due.' : 'Next service in about ' + Math.max(0, k.service_due_in_h).toFixed(0) + ' running hours.'}</div><div class="bar"><i class="${k.service_due ? 'due' : ''}" style="width:${frac * 100}%"></i></div><div class="note">${k.since_service_h.toFixed(1)} of ${k.service_interval_h} running hours since the last service. The interval is set with SERVICE_INTERVAL_H.</div>`;
+}
+
+/* ============ sparklines and strip charts ============ */
+let sparks = {}, strips = {};
+const flagPlugin = {id:'flags', afterDatasetsDraw(ch) {
+  const it = ch.options.plugins.flags && ch.options.plugins.flags.items; if (!it || !it.length) return;
+  const {ctx, chartArea:a, scales:{x}} = ch; ctx.save();
+  it.forEach(m => { const px = x.getPixelForValue(m.idx); if (px < a.left || px > a.right) return; ctx.strokeStyle = m.color; ctx.lineWidth = 1.4; ctx.setLineDash(m.solid ? [] : [4, 3]); ctx.beginPath(); ctx.moveTo(px, a.top); ctx.lineTo(px, a.bottom); ctx.stroke(); });
+  ctx.restore();
+}};
+Chart.register(flagPlugin);
+function chartBase() { Chart.defaults.color = cssv('--mute'); Chart.defaults.borderColor = cssv('--rule2'); Chart.defaults.font.family = cssv('--f'); Chart.defaults.font.size = 12; }
+function mkSpark(id, color) {
+  return new Chart($(id), {type:'line', data:{labels:[], datasets:[{data:[], borderColor:color, borderWidth:1.6, pointRadius:0, tension:.1}]},
+    options:{animation:false, responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}, tooltip:{enabled:false}}, scales:{x:{display:false}, y:{display:false}}, events:[]}});
+}
+function mkStrip(id, color, lines, ymin, ymax) {
+  const ds = [{label:'v', data:[], borderColor:color, borderWidth:1.7, pointRadius:0, tension:.1}];
+  (lines || []).forEach(l => ds.push({data:[], borderColor:l.color, borderWidth:1.2, borderDash:[6,4], pointRadius:0}));
+  return new Chart($(id), {type:'line', data:{labels:[], datasets:ds}, options:{animation:false, responsive:true, maintainAspectRatio:false, interaction:{mode:'index', intersect:false},
+    plugins:{legend:{display:false}, flags:{items:[]}}, layout:{padding:{right:6}},
+    scales:{x:{ticks:{maxTicksLimit:7, maxRotation:0}, grid:{color:cssv('--rule2')}}, y:{min:ymin, max:ymax, grid:{color:cssv('--rule2')}, afterFit(a){ a.width = 54; }}}}});
+}
+function initSparks() { if (sparks.vib) return; chartBase(); sparks.vib = mkSpark('#sp_vib', cssv('--trace')); sparks.temp = mkSpark('#sp_temp', cssv('--trace')); sparks.cur = mkSpark('#sp_cur', cssv('--trace')); }
+function initStrips() {
+  if (strips.vib) return; chartBase();
+  strips.vib = mkStrip('#c_vib', cssv('--trace'));
+  strips.temp = mkStrip('#c_temp', cssv('--trace'), [{color:cssv('--amber')}, {color:cssv('--red')}]);
+  strips.cur = mkStrip('#c_cur', cssv('--trace'));
+  strips.score = mkStrip('#c_score', cssv('--trace'), [{color:cssv('--amber')}, {color:cssv('--red')}], 0, 100);
+}
+function rebuildCharts() {
+  [sparks, strips].forEach(o => Object.keys(o).forEach(k => { try { o[k].destroy(); } catch(e){} delete o[k]; }));
+  initSparks(); if (tab === 'trends') initStrips(); refreshTab();
+}
+async function refreshSpark() {
+  initSparks();
+  const h = await api('/api/history?minutes=3&limit=100&' + dq()), lab = h.map(r => clock(r.ts));
+  [['vib', r => r.vib], ['temp', r => r.temp], ['cur', r => r.current]].forEach(([k, f]) => { sparks[k].data.labels = lab; sparks[k].data.datasets[0].data = h.map(f); sparks[k].update('none'); });
+}
+function nearest(arr, ts) { let lo = 0, hi = arr.length - 1; if (!arr.length) return -1; while (lo < hi) { const m = (lo + hi) >> 1; if (arr[m] < ts) lo = m + 1; else hi = m; } return lo; }
+async function refreshTrends() {
+  initStrips();
+  const mins = +$('#range').value, long = mins > 60;
+  const h = long ? await api(`/api/history_rollup?minutes=${mins}&points=700&${dq()}`) : await api(`/api/history?minutes=${mins}&limit=2000&${dq()}`);
+  $('#rangenote').textContent = long ? 'Showing 1-minute averages. Raw readings are kept for ' + (M ? M.raw_days : 7) + ' days.' : 'Showing every reading.';
+  const fmt = ts => mins >= 1440 ? new Date(ts * 1000).toLocaleString([], {weekday:'short', hour:'2-digit', minute:'2-digit', hour12:false}) : mins > 60 ? new Date(ts * 1000).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', hour12:false}) : clock(ts);
+  const lab = h.map(r => fmt(r.ts)), tsArr = h.map(r => r.ts);
+  let mk = []; try { mk = await api(`/api/markers?minutes=${mins}&${dq()}`); } catch(e){}
+  const items = mk.map(m => ({idx: nearest(tsArr, m.ts), solid: m.kind === 'alert', color: m.level === 'Critical' ? cssv('--red') : m.level === 'Warning' ? cssv('--amber') : m.level === 'Normal' ? cssv('--ok') : cssv('--mute')})).filter(m => m.idx >= 0);
+  const set = (c, ...s) => { c.data.labels = lab; s.forEach((v, i) => c.data.datasets[i].data = v); c.options.plugins.flags.items = items; c.update('none'); };
+  set(strips.vib, h.map(r => r.vib)); set(strips.temp, h.map(r => r.temp), h.map(() => cfg.temp_warn), h.map(() => cfg.temp_crit));
+  set(strips.cur, h.map(r => r.current)); set(strips.score, h.map(r => r.score), h.map(() => 80), h.map(() => 50));
+  $('#flaglist').innerHTML = mk.slice(-10).map(m => `<li><i class="sq ${m.kind === 'alert' ? esc(m.level) : 'Info'}"></i>${clock(m.ts)} ${esc(m.label)}</li>`).join('') || '<li class="none">No alarms or maintenance in this range.</li>';
+}
+$('#range').onchange = refreshTrends;
+
+/* ============ live loop ============ */
+let alertInit = false, lastAlertId = 0, lastDevSeen = null, lastVerifyKey = '', n = 0;
+async function refreshLive() {
+  try { demo = await api('/api/demo'); } catch(e){}
+  renderDemo();
+  if (lastDevSeen !== dev()) { lastDevSeen = dev(); alertInit = false; M = null; KPI = null; }
+  let d;
+  try { d = await api('/api/live?' + dq()); } catch(e) { $('#f_link').textContent = 'Server unreachable'; $('#f_link').className = 'bad'; return; }
+  LIVE = d;
+  if (!M) loadMachine();
+  const la = d.latest_alert;
+  if (!alertInit) { lastAlertId = la ? la.id : 0; alertInit = true; } else if (la && la.id > lastAlertId) { lastAlertId = la.id; onNewAlert(la); }
+  $('#f_mode').textContent = demo.active ? 'Demonstration' : 'Live machine';
+  if (!d.has_data) { $('#f_link').textContent = demo.active ? 'Starting' : 'Waiting for data'; $('#f_link').className = ''; renderAnn(Object.fromEntries(WINDOWS.map(([i]) => [i, ['off', '-']]))); return; }
+  const r = d.reading, online = demo.active || (d.age_s <= cfg.offline_after_s && !d.offline);
+  $('#f_link').textContent = demo.active ? 'Simulated' : online ? 'Online' : 'No data for ' + dur(d.age_s); $('#f_link').className = online ? 'good' : 'bad';
+  $('#f_last').textContent = clock(r.ts);
+  renderAnn(annStates(d)); renderRig(d); renderHealth(d); renderTable(d); renderSay(d); applyNoTemp();
+}
+async function loadMachine() {
+  try { M = await api('/api/machine?' + dq()); } catch(e){ return; }
+  cfg = {temp_warn:M.temp_warn, temp_crit:M.temp_crit, current_crit:M.current_crit, offline_after_s:M.offline_after_s};
+  $('#tagid').textContent = 'M-101'; $('#tagname').textContent = demo.active ? 'Demonstration machine' : M.name;
+  $('#sp_m').textContent = M.name + ', ' + M.type; $('#sp_t').textContent = M.temp_warn + ' °C and ' + M.temp_crit + ' °C'; $('#sp_c').textContent = M.current_crit + ' A'; $('#sp_r').textContent = M.raw_days + ' days, then 1-minute averages for ' + M.rollup_days + ' days';
+}
+
+/* ============ demo ============ */
+function renderDemo() {
+  $('#demobar').classList.toggle('show', !!demo.active);
+  $('#demobtn').textContent = demo.active ? 'Stop demo' : 'Start demo'; $('#demobtn').classList.toggle('on', !!demo.active);
+  $('#baseDemo').style.display = demo.active ? 'block' : 'none';
+  if (!demo.active) return;
+  $('#demophase').textContent = demo.phase || '';
+  const box = $('#demomodes'), key = demo.modes.map(m => m.key).join() + '|' + demo.mode + '|' + demo.ready + '|' + AUTH.admin;
+  if (box.dataset.key !== key) {
+    box.dataset.key = key;
+    box.innerHTML = demo.modes.map(m => `<button class="btn w ${m.key === demo.mode ? 'on' : ''}" data-m="${m.key}" ${demo.ready && AUTH.admin ? '' : 'disabled'}>${esc(m.label)}</button>`).join('');
+    box.querySelectorAll('button').forEach(b => b.onclick = () => demoAct('/api/demo/mode/' + b.dataset.m));
+  }
+  $('#demofix').disabled = !demo.ready || demo.fixing || (AUTH.pin_required && !AUTH.admin);
+  const lv = demo.last_verify, k = JSON.stringify(lv || '');
+  if (lv && k !== lastVerifyKey) { lastVerifyKey = k; if (lv.error) toast('Verification', lv.error, 'Fail', 9000); else toast('Post-maintenance check: ' + lv.result, 'Average health score ' + lv.after_score + ' from ' + lv.readings_used + ' readings.', lv.result, 12000); }
+  if (!lv) lastVerifyKey = '';
+}
+async function demoAct(path) { try { demo = await post(path); renderDemo(); refreshLive(); } catch(e) { toast('Demonstration', e.message, 'Warning'); } }
+async function startDemo() {
+  try { demo = await post('/api/demo/start'); } catch(e) { toast('Demonstration', e.message, 'Warning'); return; }
+  selectTab('overview'); toast('Demonstration started', 'It learns a healthy baseline for a few seconds. Then choose a scenario, and return to Healthy between scenarios so every run is timed.', 'Normal', 9000); refreshLive();
+}
+$('#demobtn').onclick = () => demo.active ? demoAct('/api/demo/stop') : startDemo();
+$('#demostop').onclick = () => demoAct('/api/demo/stop');
+$('#demofix').onclick = () => demoAct('/api/demo/fix');
+
+/* ============ alarms and faults ============ */
+async function refreshAlarms() {
+  const [f, a] = await Promise.all([api('/api/faults?' + dq()), api('/api/alerts?' + dq())]);
+  $('#faultrows').innerHTML = f.length ? f.map(r => `<tr><td>${stamp(r.ts)}</td><td>${esc(r.fault_type)}</td><td><i class="sq ${esc(r.severity)}"></i>${esc(r.severity)}</td><td>${r.resolved_ts ? 'Resolved ' + clock(r.resolved_ts) : 'Open'}</td></tr>`).join('') : '<tr><td colspan="4" class="none">No faults detected yet.</td></tr>';
+  $('#alertrows').innerHTML = a.length ? a.map(r => `<tr><td>${stamp(r.ts)}</td><td><i class="sq ${esc(r.status)}"></i>${esc(r.message)}</td><td>${r.acknowledged ? 'Acknowledged' : `<button class="btn sm w" ${AUTH.pin_required && !AUTH.admin ? 'disabled' : ''} onclick="ack(${r.id})">Acknowledge</button>`}</td></tr>`).join('') : '<tr><td colspan="3" class="none">No alarms yet.</td></tr>';
+}
+async function ack(id) { try { await post('/api/alerts/' + id + '/ack'); } catch(e) { toast('Acknowledge', e.message, 'Warning'); } refreshAlarms(); }
+
+/* ============ maintenance ============ */
+async function refreshMaint() {
+  const m = await api('/api/maintenance?' + dq()); refreshKpi().catch(() => {});
+  $('#mrows').innerHTML = m.length ? m.map(r => `<tr><td>${stamp(r.ts)}</td><td>${esc(r.technician)}</td><td>${esc(r.action)}<div class="note">${esc(r.notes)}</div></td><td>${esc(r.parts)}</td><td class="n">${r.cost ? esc(r.cost) : ''}</td><td class="n">${r.before_score == null ? '-' : Math.round(r.before_score)}</td><td class="n">${r.after_score == null ? '-' : Math.round(r.after_score)}</td><td>${r.result ? `<i class="sq ${r.result === 'Pass' ? 'Normal' : 'Critical'}"></i>${esc(r.result)}` : `<button class="btn sm w" ${AUTH.pin_required && !AUTH.admin ? 'disabled' : ''} onclick="verify(${r.id})">Verify</button>`}</td></tr>`).join('') : '<tr><td colspan="8" class="none">No maintenance recorded yet.</td></tr>';
+}
+$('#mform').onsubmit = async e => {
+  e.preventDefault(); const f = new FormData(e.target);
+  try { await post('/api/maintenance', {device_id:dev(), technician:f.get('technician'), action:f.get('action'), parts:f.get('parts'), cost:parseFloat(f.get('cost')) || 0, notes:f.get('notes')}); e.target.reset(); toast('Maintenance saved', 'Run the motor for a minute, then press Verify.', 'Normal'); }
+  catch(err) { toast('Maintenance', err.message, 'Warning'); }
+  refreshMaint();
+};
+async function verify(id) {
+  try { const r = await post('/api/maintenance/' + id + '/verify'); toast('Post-maintenance check: ' + r.result, 'Average health score ' + r.after_score + ' from ' + r.readings_used + ' readings.', r.result, 12000); }
+  catch(e) { toast('Verify', e.message, 'Warning', 9000); }
+  refreshMaint();
+}
+
+/* ============ baseline ============ */
+async function refreshBaseline() {
+  const b = await api('/api/baseline?' + dq()), lock = demo.active || (AUTH.pin_required && !AUTH.admin);
+  $('#bstate').textContent = b.recording ? 'Recording, ' + b.samples + ' readings so far' : '';
+  $('#bstart').disabled = lock || b.recording; $('#bstop').disabled = lock || !b.recording; $('#bclear').disabled = lock; $('#breset').disabled = lock;
+  $('#brows').innerHTML = b.baselines.length ? b.baselines.map(r => `<tr><td>${r.bucket}</td><td class="n">${r.n}</td><td class="n">${r.vib_mean.toFixed(0)} ± ${r.vib_std.toFixed(0)}</td><td class="n">${r.temp_mean.toFixed(1)} ± ${r.temp_std.toFixed(1)}</td><td class="n">${r.cur_mean.toFixed(3)} ± ${r.cur_std.toFixed(3)}</td></tr>`).join('') : '<tr><td colspan="5" class="none">No baseline saved yet. Record one before judging health.</td></tr>';
+}
+$('#bstart').onclick = async () => { try { await post('/api/baseline/start?' + dq()); } catch(e) { toast('Baseline', e.message, 'Warning'); } refreshBaseline(); };
+$('#bstop').onclick = async () => { try { const r = await post('/api/baseline/stop'); toast('Baseline saved', 'Learned the normal range for PWM ' + r.buckets_saved.join(', ') + '.', 'Normal'); } catch(e) { toast('Baseline', e.message, 'Warning', 9000); } refreshBaseline(); };
+$('#bclear').onclick = async () => { if (confirm('Delete the saved baseline?')) { try { await post('/api/baseline/clear?' + dq()); } catch(e) { toast('Baseline', e.message, 'Warning'); } refreshBaseline(); } };
+$('#breset').onclick = async () => { if (confirm('Delete all stored readings, faults and alarms? Baseline and maintenance records are kept.')) { try { await post('/api/reset_data?' + dq()); } catch(e) { toast('Delete', e.message, 'Warning'); } refreshLive(); } };
+
+/* ============ validation ============ */
+const HINTS = {
+  control:'Leave the healthy machine running. Any alarm during this run counts as a false alarm.',
+  unbalance:'Tape a small coin to the wheel rim. Remove it when the run ends.',
+  overload:'Press a finger lightly on the tyre for a few seconds, then release. Keep current under the critical limit.',
+  loose:'Loosen the tape holding the motor slightly, then secure it again afterwards.',
+  misalign:'Gently bend the wheel mount off-axis if the assembly allows it, or skip this run.',
+  overheat:'Wrap a cloth loosely around the motor for a few minutes. Stop at the critical temperature.',
+  early:'Introduce a very small disturbance and watch for the first Warning.'
+};
+let expKinds = null;
+async function refreshValidation() {
+  const d = await api('/api/experiments?' + dq()), s = d.summary;
+  if (!expKinds) { expKinds = d.kinds; $('#expkind').innerHTML = Object.entries(d.kinds).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join(''); $('#expkind').onchange = () => $('#exphint').textContent = HINTS[$('#expkind').value] || ''; $('#expkind').onchange(); }
+  const open = d.runs.find(r => r.open);
+  $('#expcur').textContent = open ? 'Running: ' + open.label + ', ' + dur(open.duration_s) + (open.detected_status && open.detected_status !== 'Already in alarm' ? ', detected as ' + open.detected_status + ' after ' + dur(open.delay_s) : '') : 'No run in progress.';
+  $('#expsum').innerHTML = [
+    ['Fault runs timed', s.fault_runs], ['Faults detected', s.fault_runs ? s.detected + ' of ' + s.fault_runs + ' (' + s.rate.toFixed(0) + '%)' : '-'],
+    ['Average time to detect', s.avg_delay_s == null ? '-' : dur(s.avg_delay_s)], ['Slowest detection', s.max_delay_s == null ? '-' : dur(s.max_delay_s)],
+    ['Healthy control runs', s.control_runs + (s.control_runs ? ' (' + dur(s.control_min * 60) + ' in total)' : '')], ['False alarms in control runs', s.control_runs ? s.false_alarms : '-']
+  ].map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('');
+  $('#exprows').innerHTML = d.runs.length ? d.runs.map(r => `<tr><td>${stamp(r.start_ts)}</td><td>${esc(r.label)}${r.note ? `<div class="note">${esc(r.note)}</div>` : ''}</td><td class="n">${dur(r.duration_s)}</td><td>${r.kind === 'control' ? 'not applicable' : r.detected_status ? (r.detected_status === 'Already in alarm' ? 'already in alarm, not timed' : '<i class="sq ' + esc(r.detected_status) + '"></i>' + esc(r.detected_status)) : (r.open ? 'waiting' : 'missed')}</td><td class="n">${r.delay_s == null ? '-' : dur(r.delay_s)}</td><td class="n">${r.kind === 'control' ? r.false_alarms : '-'}</td><td>${esc(r.source)}</td></tr>`).join('') : '<tr><td colspan="7" class="none">No runs yet. Start one from the panel on the left.</td></tr>';
+  $('#x_exp').href = '/api/export/experiments.csv?' + dq();
+}
+$('#expstart').onclick = async () => { try { const r = await post('/api/experiments/start', {device_id:dev(), kind:$('#expkind').value, note:$('#expnote').value}); if (r.warning) toast('Run started', r.warning, 'Warning', 9000); else toast('Run started', 'Now introduce the condition. The system times its first alarm.', 'Normal'); } catch(e) { toast('Run', e.message, 'Warning'); } refreshValidation(); };
+$('#expend').onclick = async () => { try { const d = await api('/api/experiments?' + dq()); const o = d.runs.find(r => r.open); if (o) await post('/api/experiments/' + o.id + '/end'); } catch(e) { toast('Run', e.message, 'Warning'); } refreshValidation(); };
+
+/* ============ data and reports ============ */
+async function refreshData() {
+  const [s, m] = await Promise.all([api('/api/storage'), api('/api/machine?' + dq())]); M = m;
+  const c = s.counts;
+  $('#stokv').innerHTML = [['Raw readings stored', c.readings.toLocaleString()], ['1-minute averages stored', c.readings_1m.toLocaleString()], ['Faults, alarms, maintenance, runs', [c.faults, c.alerts, c.maintenance, c.experiments].join(', ')],
+    ['Oldest raw reading', s.oldest_raw ? stamp(s.oldest_raw) : '-'], ['Database size', s.db_mb + ' MB'], ['Raw data kept for', s.raw_days + ' days'], ['Averages kept for', s.rollup_days + ' days'],
+    ['Last cleanup', s.last_cleanup ? stamp(s.last_cleanup.ts) + ', removed ' + s.last_cleanup.deleted_raw.toLocaleString() + ' raw rows' : 'not yet'], ['Archive files', s.archive_files]].map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('');
+  $('#stonote').textContent = `At one reading every ${m.sample_interval_s} s the raw data grows by about ${s.mb_per_day_raw} MB a day. A cleanup runs every hour: it averages data into 1-minute rows, writes older raw rows to a compressed CSV archive, then deletes them. Faults, alarms and maintenance records are never deleted. Expected steady size: about ${s.steady_state_mb} MB, however long it runs.`;
+  $('#failkv').innerHTML = [['Offline alarm after', m.offline_after_s + ' s without data'], ['Impossible readings', 'flagged as Sensor fault, not scored'], ['Resent readings', 'stamped with their true age by the gateway'], ['Safety cutoff', 'in the Nano firmware, works without Wi-Fi']].map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('');
+  $('#seckv').innerHTML = [['Control PIN', m.admin_pin ? 'set' : 'not set (anyone on the link can change things)'], ['Gateway API key', m.api_key ? 'required' : 'not required'], ['Telegram alerts', m.telegram ? 'enabled' : 'not set up'], ['Your access', !AUTH.pin_required ? 'open' : AUTH.admin ? 'controls unlocked' : 'view only']].map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('');
+}
+$('#cleanbtn').onclick = async () => { try { const r = await post('/api/storage/cleanup'); $('#cleanmsg').textContent = ' Done. Removed ' + r.deleted_raw.toLocaleString() + ' raw rows.'; } catch(e) { toast('Cleanup', e.message, 'Warning'); } refreshData(); };
+function updateLinks() {
+  const m = $('#exprange').value, d = encodeURIComponent(dev());
+  $('#x_read').href = `/api/export/readings.csv?device_id=${d}&minutes=${m}`; $('#x_ev').href = `/api/export/events.csv?device_id=${d}`;
+  $('#x_mt').href = `/api/export/maintenance.csv?device_id=${d}`; $('#x_rep').href = `/report?device_id=${d}&minutes=${m}`;
+}
+$('#exprange').onchange = updateLinks;
+
+/* ============ machines list ============ */
+async function refreshDevices() {
+  try {
+    const l = await api('/api/devices'); const f = $('#devfld');
+    f.style.display = l.length > 1 && !demo.active ? '' : 'none';
+    if (l.length > 1) $('#devsel').innerHTML = l.map(x => `<option ${x.device_id === selDev ? 'selected' : ''}>${esc(x.device_id)}</option>`).join('');
+  } catch(e){}
+}
+$('#devsel').onchange = e => { selDev = e.target.value; lastDevSeen = null; tick(); };
+
+/* ============ start sheet ============ */
+function showSplash(on) { $('#splash').classList.toggle('show', on); document.body.style.overflow = on ? 'hidden' : ''; }
+$('#tagbtn').onclick = () => showSplash(true); $('#tagbtn').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') showSplash(true); };
+$('#sp_open').onclick = () => { showSplash(false); if (!store.get('toured')) { store.set('toured','1'); $('#tourdlg').showModal(); } }; $('#sp_demo').onclick = () => { showSplash(false); startDemo(); };
+document.addEventListener('keydown', e => { if (e.key === 'Escape') showSplash(false); });
+
+
+/* ============ plain-language layer ============ */
+const PARTS = {
+  battery:['Battery','Two 18650 cells that power the motor. If the motor seems weak, a low battery is the first thing to check.'],
+  acs:['Current sensor (ACS712)','Sits between the battery and the motor driver and measures how much electricity the motor uses. A motor that is struggling pulls more current.'],
+  driver:['Motor driver (L298N)','Takes the Arduino\'s small signals and switches the battery power to the motor. The speed is set by rapid on and off pulses called PWM.'],
+  motor:['Motor','The part being watched. The vibration sensor and the temperature sensor are fixed on it.'],
+  wheel:['Wheel','A load on the motor. Adding weight to the rim makes it unbalanced, which is how the demonstration creates a fault.'],
+  vib:['Vibration sensor (SW-420)','Counts how many times per second it is shaken. More shaking than normal usually means an unbalanced wheel, a loose mount or worn bearings.'],
+  temp:['Temperature sensor (LM35)','Measures the motor body temperature. A steady climb can mean too much friction or poor cooling.'],
+  cur:['Current sensor reading','How many amperes the motor draws now. A sudden rise means it is working harder, for example under load or stuck.']
+};
+const GAUGES = {
+  vib:['Shaking','The system learned how much this motor shakes when healthy. The marker shows how far today\'s shaking is from that. Higher is worse, lower is fine.'],
+  temp:['Heat','Motor temperature compared with this motor\'s healthy temperature and with the fixed safe limits of ' + '45 and 60 °C.'],
+  cur:['Power use','Current drawn from the battery compared with healthy. A big jump up suggests extra load. Near zero while the motor should be running suggests a wiring problem.']
+};
+function showInfo(title, text, value) {
+  const el = $('#info'); el.innerHTML = '<b>' + esc(title) + '</b>' + esc(text) + (value ? '<div class="note" style="margin-top:4px">Right now: ' + esc(value) + '</div>' : ''); el.classList.add('show');
+}
+function liveValue(k) {
+  if (!LIVE || !LIVE.has_data) return '';
+  const r = LIVE.reading; return k === 'vib' ? Math.round(r.vib) + ' changes per second' : k === 'temp' ? r.temp.toFixed(1) + ' °C' : k === 'cur' ? r.current.toFixed(2) + ' A' : '';
+}
+document.querySelectorAll('.rig .click').forEach(g => g.addEventListener('click', () => {
+  const k = g.dataset.part; document.querySelectorAll('.rig .click').forEach(x => x.classList.remove('sel')); g.classList.add('sel');
+  showInfo(PARTS[k][0], PARTS[k][1], liveValue(k));
+}));
+document.querySelectorAll('.gm').forEach(b => b.addEventListener('click', () => { const k = b.dataset.g; showInfo(GAUGES[k][0], GAUGES[k][1], liveValue(k)); }));
+
+const ADVICE = [
+  [/stall|open circuit/i, 'Switch the motor off and check the wires to the motor and the battery. If the wheel is blocked, free it.'],
+  [/misalign|bearing/i, 'Switch off and turn the wheel by hand. If it feels rough or stiff, the shaft or bearing needs attention.'],
+  [/overload|excess mechanical/i, 'Something is making the motor work too hard. Remove any extra load and check the wheel turns freely.'],
+  [/unbalance|loose/i, 'Check that the motor and wheel are fixed firmly and that nothing is stuck to the wheel rim.'],
+  [/cooling|overheat/i, 'Let the motor cool down and check that air can reach it. Do not run it again until it is cool.']
+];
+function renderSay(d) {
+  const r = d.reading, w = d.why, st = r.status, lamp = $('#lamp');
+  const stale = !demo.active && (d.offline || d.age_s > cfg.offline_after_s);
+  let h, p, kind = st, todo = '';
+  if (stale) { h = 'No data is coming in'; p = 'The panel has not heard from the machine for ' + dur(d.age_s) + '. The numbers below are the last ones received.'; kind = 'Warning'; todo = 'Check that the rig has power and that the NodeMCU is connected to Wi-Fi.'; }
+  else if (st === 'Baseline') { h = 'Learning what healthy looks like'; p = 'The system is recording this motor running normally. Keep the motor running steadily.'; kind = 'off'; }
+  else if (st === 'Sensor fault') { h = 'A sensor is giving impossible readings'; p = 'The motor may be fine, but one sensor reports a value that cannot be real, so the health score is paused.'; kind = 'Warning'; todo = 'Check the wiring of the sensor that looks wrong, starting with the connectors.'; }
+  else if (st === 'Normal') { h = 'The motor is running normally'; p = 'Shaking, heat and power use are all close to what this motor does when healthy.'; }
+  else {
+    const arr = w ? [['shaking', w.vib], ['heat', w.temp], ['power use', w.cur]].sort((a, b) => b[1].pts - a[1].pts) : [];
+    h = st === 'Critical' ? 'Act now: something is wrong with the motor' : 'Something is slightly off';
+    p = (r.fault ? r.fault + '. ' : '') + (arr.length && arr[0][1].pts > 0 ? 'The biggest difference is in ' + arr[0][0] + '.' : '');
+    const a = ADVICE.find(x => x[0].test(r.fault || '')); todo = a ? a[1] : 'Inspect the machine and compare it with the healthy state.';
+  }
+  lamp.className = 'lamp ' + kind; $('#say_h').textContent = h; $('#say_p').textContent = p;
+  $('#todo').classList.toggle('show', !!todo); $('#todo_t').textContent = todo;
+  if (!w) { ['vib','temp','cur'].forEach(k => { $('#g_' + k + '_w').textContent = 'Not compared yet'; $('#g_' + k + '_i').style.left = '0'; }); }
+  else {
+    const words = z => z >= 6 ? 'Far too high' : z >= 2.5 ? 'Higher than normal' : z >= 1.2 ? 'Slightly raised' : 'Normal';
+    const pos = z => clamp(z, 0, 10) / 10 * 100;
+    const zv = Math.max(0, w.vib.z), zt = Math.max(r.temp >= cfg.temp_crit ? 6 : r.temp >= cfg.temp_warn ? 2.5 : 0, w.temp.z), zc = Math.abs(w.cur.z);
+    [['vib', zv], ['temp', zt], ['cur', zc]].forEach(([k, z]) => {
+      $('#g_' + k + '_w').textContent = words(z); $('#g_' + k + '_w').closest('.gm').dataset.lv = z >= 6 ? 'crit' : z >= 2.5 ? 'warn' : 'ok'; $('#g_' + k + '_i').style.left = 'calc(' + pos(z) + '% - 2px)';
+    });
+    $('#g_vib_v').textContent = Math.round(r.vib) + ' /s'; $('#g_temp_v').textContent = r.temp.toFixed(1) + ' °C'; $('#g_cur_v').textContent = r.current.toFixed(2) + ' A';
+  }
+}
+function setView(v) { document.body.classList.toggle('simple', v === 'simple'); $('#viewbtn').textContent = v === 'simple' ? 'Show details' : 'Simple view'; store.set('view', v); if (v === 'simple' && document.querySelector('#tabs .adv.active')) selectTab('overview'); }
+$('#viewbtn').onclick = () => setView(document.body.classList.contains('simple') ? 'full' : 'simple');
+$('#tourbtn').onclick = () => $('#tourdlg').showModal();
+setView(store.get('view') === 'full' ? 'full' : 'simple');
+
+
+/* ---- no temperature sensor fitted (server started with TEMP_SENSOR=off) ---- */
+function noTemp() { return !!(M && M.temp_fitted === false && !demo.active); }
+function applyNoTemp() {
+  if (!noTemp()) return;
+  ['#rv_temp', '#m_temp'].forEach(i => { const e = $(i); if (e) e.textContent = 'n/a'; });
+  const w = $('#g_temp_w'); if (w) { w.textContent = 'Not fitted'; $('#g_temp_v').textContent = ''; $('#g_temp_i').style.left = '0'; w.closest('.gm').dataset.lv = 'na'; }
+  const sp = document.querySelector('#w_temp span'); if (sp) sp.textContent = 'not fitted';
+}
+/* ============ main loop ============ */
+function refreshTab() {
+  updateLinks();
+  if (tab === 'overview') { refreshSpark().catch(() => {}); refreshEvents().catch(() => {}); }
+  else if (tab === 'trends') refreshTrends();
+  else if (tab === 'alarms') refreshAlarms();
+  else if (tab === 'maint') refreshMaint();
+  else if (tab === 'baseline') refreshBaseline();
+  else if (tab === 'validation') refreshValidation();
+  else if (tab === 'data') refreshData();
+}
+async function tick() {
+  n++;
+  if (n % 5 === 1) { await refreshAuth(); refreshDevices(); refreshKpi().catch(() => {}); }
+  await refreshLive();
+  try { await refreshTab(); } catch(e){}
+}
+applyTheme(store.get('theme') === 'night' ? 'night' : 'day');
+if (store.get('alerts_on') === '1') setBell(true);
+if (!store.sget('splash_seen')) { showSplash(true); store.sset('splash_seen', '1'); }
+loadMachine(); tick(); setInterval(tick, 2000);
+</script>
+</body>
+</html>

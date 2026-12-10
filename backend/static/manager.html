@@ -1,0 +1,461 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Motor Health - Manager dashboard</title>
+<style>
+  :root{
+    --bg:#f3f6fb; --card:#ffffff; --ink:#172033; --mute:#6a778a; --line:#e3e9f1; --soft:#f6f8fc;
+    --brand:#2563eb; --brand2:#7c3aed; --ok:#16a864; --warn:#f2a100; --crit:#e5484d; --side:#101a33; --side-ink:#c9d3e6;
+    --shadow:0 1px 2px rgba(20,35,70,.06),0 6px 20px rgba(20,35,70,.06);
+    --f:"Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;
+    color-scheme:light;
+  }
+  :root[data-theme=dark]{
+    --bg:#0c1220; --card:#141d31; --ink:#e8eefb; --mute:#93a1ba; --line:#243049; --soft:#101828;
+    --brand:#5b8cff; --brand2:#a78bfa; --ok:#2fd388; --warn:#ffb92e; --crit:#ff6b70; --side:#0a101f; --side-ink:#b6c3dc;
+    --shadow:0 1px 2px rgba(0,0,0,.3),0 6px 20px rgba(0,0,0,.25); color-scheme:dark;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--f);font-size:15px;line-height:1.45}
+  button,input,select,textarea{font:inherit;color:inherit}
+  :focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+  .app{display:grid;grid-template-columns:236px 1fr;min-height:100vh}
+  /* sidebar */
+  aside{background:var(--side);color:var(--side-ink);padding:20px 14px;display:flex;flex-direction:column;gap:6px;position:sticky;top:0;height:100vh}
+  .brand{display:flex;align-items:center;gap:10px;color:#fff;font-weight:700;font-size:18px;padding:4px 8px 18px}
+  .logo{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,var(--brand),var(--brand2));display:grid;place-items:center}
+  .logo svg{width:20px;height:20px}
+  aside a,aside button.nv{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:10px;color:var(--side-ink);text-decoration:none;background:none;border:0;cursor:pointer;text-align:left;width:100%}
+  aside .nv svg,aside a svg{width:20px;height:20px;flex:none}
+  aside .nv:hover,aside a:hover{background:#ffffff12}
+  aside .nv.active{background:linear-gradient(135deg,var(--brand),var(--brand2));color:#fff;font-weight:600}
+  .spacer{flex:1}
+  .sidecard{background:#ffffff0f;border-radius:12px;padding:12px;font-size:13px}
+  .sidecard b{display:block;color:#fff;margin-bottom:2px}
+  /* top bar */
+  .main{padding:22px 28px 60px;max-width:1280px;width:100%}
+  .top{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:18px}
+  .top h1{margin:0;font-size:26px;font-weight:700;flex:1;min-width:220px}
+  .top h1 small{display:block;font-size:14px;font-weight:400;color:var(--mute)}
+  .pill{display:inline-flex;align-items:center;gap:8px;padding:7px 14px;border-radius:99px;background:var(--card);border:1px solid var(--line);box-shadow:var(--shadow);font-size:14px}
+  .dot{width:10px;height:10px;border-radius:50%;background:var(--mute)}
+  .dot.on{background:var(--ok);box-shadow:0 0 0 4px color-mix(in srgb,var(--ok) 25%,transparent)}.dot.off{background:var(--crit)}
+  .iconbtn{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:8px 12px;cursor:pointer;box-shadow:var(--shadow)}
+  .iconbtn:hover{border-color:var(--brand)}
+  .btn{background:var(--brand);color:#fff;border:0;border-radius:10px;padding:9px 16px;cursor:pointer;font-weight:600}
+  .btn:hover{filter:brightness(1.08)}.btn.ghost{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+  .btn.sm{padding:5px 11px;font-size:13px}.btn:disabled{opacity:.5;cursor:not-allowed}
+  .btn.red{background:var(--crit)}
+  section.page{display:none}section.page.active{display:block}
+  /* cards */
+  .card{background:var(--card);border-radius:16px;box-shadow:var(--shadow);border:1px solid var(--line);padding:18px 20px}
+  .card h3{margin:0 0 12px;font-size:16px;font-weight:650;display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .card h3 span{font-size:13px;font-weight:400;color:var(--mute)}
+  .grid{display:grid;gap:16px}
+  .kpis{grid-template-columns:repeat(auto-fit,minmax(190px,1fr));margin:16px 0}
+  .two{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
+  .three{grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+  @media (max-width:1000px){.two{grid-template-columns:1fr}}
+  /* hero */
+  .hero{display:grid;grid-template-columns:auto 1fr auto;gap:26px;align-items:center;padding:24px 28px;border-radius:20px;color:#fff;
+        background:linear-gradient(120deg,var(--hc1,#16a864),var(--hc2,#0d8f6f));box-shadow:var(--shadow);transition:background .6s}
+  .hero[data-s=ok]{--hc1:#14a864;--hc2:#0b8a8a}
+  .hero[data-s=warn]{--hc1:#f2a100;--hc2:#e0701a}
+  .hero[data-s=crit]{--hc1:#e5484d;--hc2:#b4233f}
+  .hero[data-s=info]{--hc1:#2563eb;--hc2:#7c3aed}
+  .hero[data-s=idle]{--hc1:#64748b;--hc2:#475569}
+  .ringwrap{position:relative;width:150px;height:150px}
+  .ringwrap svg{width:150px;height:150px;transform:rotate(-90deg)}
+  .ringwrap .num{position:absolute;inset:0;display:grid;place-items:center;text-align:center;line-height:1}
+  .ringwrap .num b{font-size:44px;font-weight:700}.ringwrap .num small{display:block;font-size:13px;opacity:.85;margin-top:2px}
+  .hero h2{margin:0 0 6px;font-size:30px;line-height:1.15}
+  .hero p{margin:0 0 12px;font-size:16.5px;opacity:.95;max-width:44em}
+  .hero .acts{display:flex;gap:8px;flex-wrap:wrap}
+  .hero .acts span{background:#ffffff26;border-radius:99px;padding:5px 13px;font-size:14px}
+  .hero .meta{text-align:right;font-size:14px;opacity:.9;min-width:150px}
+  .hero .meta b{display:block;font-size:20px}
+  @media (max-width:820px){.hero{grid-template-columns:1fr;text-align:center;justify-items:center}.hero .meta{text-align:center}.hero .acts{justify-content:center}}
+  /* kpi */
+  .kpi{display:flex;gap:14px;align-items:center}
+  .kicon{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;flex:none;background:color-mix(in srgb,var(--c,var(--brand)) 14%,transparent);color:var(--c,var(--brand))}
+  .kicon svg{width:22px;height:22px}
+  .kpi b{font-size:26px;display:block;line-height:1.1}.kpi span{color:var(--mute);font-size:13.5px}
+  .prog{height:8px;background:var(--soft);border-radius:99px;margin-top:8px;overflow:hidden;border:1px solid var(--line)}
+  .prog i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--brand),var(--brand2));border-radius:99px;transition:width .6s}
+  .prog i.due{background:var(--warn)}
+  /* sensor cards */
+  .sens{display:flex;flex-direction:column;gap:6px}
+  .sens header{display:flex;align-items:center;gap:10px}
+  .sens .kicon{width:38px;height:38px}
+  .sens header b{flex:1;font-weight:650}
+  .chip{font-size:12.5px;font-weight:650;padding:3px 10px;border-radius:99px;color:#fff;background:var(--ok)}
+  .chip.warn{background:var(--warn);color:#2a1a00}.chip.crit{background:var(--crit)}.chip.idle{background:var(--mute)}
+  .sens .v{font-size:34px;font-weight:700;line-height:1}.sens .v small{font-size:14px;font-weight:400;color:var(--mute);margin-left:5px}
+  .sens p{margin:0;color:var(--mute);font-size:13.5px;min-height:2.4em}
+  .spk{height:46px}
+  /* feed */
+  .feed{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+  .feed li{display:grid;grid-template-columns:34px 1fr auto;gap:12px;align-items:center;padding:10px 4px;border-bottom:1px solid var(--line)}
+  .feed li:last-child{border:0}
+  .fi{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;color:#fff;background:var(--ok)}
+  .fi.warn{background:var(--warn)}.fi.crit{background:var(--crit)}.fi.info{background:var(--brand)}
+  .fi svg{width:18px;height:18px}
+  .feed .t{font-size:14.5px}.feed .w{font-size:12.5px;color:var(--mute);white-space:nowrap}
+  .empty{color:var(--mute);padding:14px 4px}
+  /* chart */
+  .pills{display:flex;gap:4px;background:var(--soft);padding:3px;border-radius:10px;border:1px solid var(--line)}
+  .pills button{border:0;background:none;padding:5px 12px;border-radius:8px;cursor:pointer;color:var(--mute);font-size:13.5px}
+  .pills button.on{background:var(--card);color:var(--brand);font-weight:650;box-shadow:var(--shadow)}
+  .cbox{height:280px;position:relative}
+  /* tables */
+  table{width:100%;border-collapse:collapse}
+  th{font-size:13px;color:var(--mute);font-weight:600;text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
+  td{padding:11px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  .tw{overflow-x:auto}
+  .tag{display:inline-block;padding:2px 10px;border-radius:99px;font-size:12.5px;font-weight:600;color:#fff;background:var(--mute)}
+  .tag.Normal,.tag.Pass,.tag.Low{background:var(--ok)}.tag.Warning,.tag.Medium{background:var(--warn);color:#2a1a00}.tag.Critical,.tag.Fail,.tag.High{background:var(--crit)}
+  /* forms */
+  .form{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(210px,1fr))}
+  .form .full{grid-column:1/-1}
+  label{display:block;font-size:13.5px;color:var(--mute);margin-bottom:4px}
+  input,textarea,select{width:100%;padding:9px 12px;border-radius:10px;border:1px solid var(--line);background:var(--soft)}
+  textarea{min-height:70px}
+  .stat{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--line)}.stat:last-child{border:0}.stat span{color:var(--mute)}.stat b{text-align:right}
+  .banner{border-radius:12px;padding:12px 16px;background:color-mix(in srgb,var(--warn) 14%,var(--card));border:1px solid color-mix(in srgb,var(--warn) 40%,var(--line));margin-bottom:16px}
+  #toasts{position:fixed;right:16px;bottom:16px;display:grid;gap:10px;z-index:50;max-width:min(380px,calc(100vw - 32px))}
+  .toast{background:var(--card);border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,.25);padding:12px 14px;border-left:6px solid var(--brand)}
+  .toast.warn{border-left-color:var(--warn)}.toast.crit{border-left-color:var(--crit)}.toast.ok{border-left-color:var(--ok)}
+  .toast b{display:block}
+  dialog{border:0;border-radius:16px;padding:20px;background:var(--card);color:var(--ink);max-width:340px;box-shadow:0 20px 60px rgba(0,0,0,.4)}
+  dialog::backdrop{background:#0008}
+  .demo{display:none;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:16px;padding:10px 14px;border-radius:14px;background:color-mix(in srgb,var(--brand) 10%,var(--card));border:1px solid color-mix(in srgb,var(--brand) 30%,var(--line))}
+  .demo.show{display:flex}.demo b{margin-right:6px}
+  .demo button{border:1px solid var(--line);background:var(--card);padding:6px 12px;border-radius:99px;cursor:pointer}
+  .demo button.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+  @media (max-width:860px){
+    .app{grid-template-columns:1fr}
+    aside{position:static;height:auto;flex-direction:row;flex-wrap:wrap;padding:10px;gap:4px}
+    aside .brand{padding:4px 8px}aside .sidecard,aside .spacer{display:none}
+    aside .nv span,aside a span{font-size:14px}
+    .main{padding:16px 14px 50px}
+  }
+  @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="toasts" aria-live="polite"></div>
+<dialog id="pindlg"><form method="dialog" id="pinform"><label for="pininput">Control PIN</label><input id="pininput" type="password" inputmode="numeric" autocomplete="off"><p style="color:var(--mute);font-size:13.5px;margin:8px 0 12px">Ask whoever started the server for the PIN. Without it you can look but not change anything.</p><div style="display:flex;gap:8px"><button class="btn" value="ok">Unlock</button><button class="btn ghost" value="cancel" formnovalidate>Cancel</button></div></form></dialog>
+
+<div class="app">
+<aside>
+  <div class="brand"><div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></div>Motor Health</div>
+  <button class="nv active" data-p="overview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/></svg><span>Overview</span></button>
+  <button class="nv" data-p="alerts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0112 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10 21a2 2 0 004 0"/></svg><span>Alerts</span></button>
+  <button class="nv" data-p="maint"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 005 5L21 13l-8 8-5-5 8-8z"/><path d="M3 21l5-5"/></svg><span>Maintenance</span></button>
+  <button class="nv" data-p="reports"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 00-2 2v14a2 2 0 002 2h12a2 2 0 002-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg><span>Reports</span></button>
+  <div class="spacer"></div>
+  <div class="sidecard"><b id="sd_m">Motor test rig</b><span id="sd_t">Watching one motor</span></div>
+  <a href="/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 00-.1-1.2l2-1.5-2-3.4-2.3.9a7 7 0 00-2-1.2L14 3h-4l-.6 2.6a7 7 0 00-2 1.2l-2.3-.9-2 3.4 2 1.5A7 7 0 005 12c0 .4 0 .8.1 1.2l-2 1.5 2 3.4 2.3-.9a7 7 0 002 1.2L10 21h4l.6-2.6a7 7 0 002-1.2l2.3.9 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z"/></svg><span>Technician panel</span></a>
+</aside>
+
+<div class="main">
+  <div class="top">
+    <h1 id="greet">Good day<small id="subline">Here is how your machine is doing.</small></h1>
+    <span class="pill"><i class="dot" id="linkdot"></i><span id="linktxt">Waiting for data</span></span>
+    <button class="iconbtn" id="unlock" style="display:none">Unlock controls</button>
+    <button class="iconbtn" id="demobtn">Start demo</button>
+    <button class="iconbtn" id="bell">Phone alerts off</button>
+    <button class="iconbtn" id="theme">Dark mode</button>
+  </div>
+  <div class="demo" id="demobar"><b>Demonstration</b><span id="demomodes" style="display:contents"></span><button id="demofix">Fix and verify</button><button id="demostop">Stop demo</button></div>
+
+  <!-- ============ OVERVIEW ============ -->
+  <section class="page active" id="p_overview">
+    <div class="hero" id="hero" data-s="idle">
+      <div class="ringwrap">
+        <svg viewBox="0 0 150 150"><circle cx="75" cy="75" r="62" fill="none" stroke="#ffffff33" stroke-width="14"/><circle id="ring" cx="75" cy="75" r="62" fill="none" stroke="#fff" stroke-width="14" stroke-linecap="round" stroke-dasharray="389.6" stroke-dashoffset="389.6" style="transition:stroke-dashoffset .9s"/></svg>
+        <div class="num"><div><b id="score">--</b><small>health score</small></div></div>
+      </div>
+      <div>
+        <h2 id="h_head">Waiting for the machine</h2>
+        <p id="h_text">As soon as the first reading arrives, this card tells you in plain words how the motor is doing.</p>
+        <div class="acts" id="h_acts"></div>
+      </div>
+      <div class="meta"><span>Updated</span><b id="h_upd">-</b><span id="h_out"></span></div>
+    </div>
+
+    <div class="grid kpis">
+      <div class="card kpi" style="--c:var(--ok)"><div class="kicon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></div><div><b id="k_norm">-</b><span>Time in healthy state</span></div></div>
+      <div class="card kpi" style="--c:var(--brand)"><div class="kicon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div><div><b id="k_run">-</b><span>Total running time</span></div></div>
+      <div class="card kpi" style="--c:var(--warn)"><div class="kicon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/></svg></div><div><b id="k_faults">-</b><span id="k_faults_s">Problems found</span></div></div>
+      <div class="card" style="--c:var(--brand2)"><div class="kpi"><div class="kicon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 005 5L21 13l-8 8-5-5 8-8z"/></svg></div><div><b id="k_svc">-</b><span>Until next service</span></div></div><div class="prog"><i id="k_svcbar"></i></div></div>
+    </div>
+
+    <div class="grid three" style="margin-bottom:16px">
+      <div class="card sens" id="s_vib"><header><div class="kicon" style="--c:var(--brand)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 12h3l2-6 3 12 3-12 3 9 2-3h4"/></svg></div><b>Shaking</b><span class="chip idle" id="c_vib">-</span></header><div class="v"><span id="v_vib">--</span><small>per second</small></div><p id="p_vib"></p><div class="spk"><canvas id="sp_vib"></canvas></div></div>
+      <div class="card sens" id="s_temp"><header><div class="kicon" style="--c:var(--warn)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 14V4a2 2 0 014 0v10a4 4 0 11-4 0z"/></svg></div><b>Heat</b><span class="chip idle" id="c_temp">-</span></header><div class="v"><span id="v_temp">--</span><small>°C</small></div><p id="p_temp"></p><div class="spk"><canvas id="sp_temp"></canvas></div></div>
+      <div class="card sens" id="s_cur"><header><div class="kicon" style="--c:var(--brand2)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg></div><b>Power use</b><span class="chip idle" id="c_cur">-</span></header><div class="v"><span id="v_cur">--</span><small>amperes</small></div><p id="p_cur"></p><div class="spk"><canvas id="sp_cur"></canvas></div></div>
+    </div>
+
+    <div class="grid two">
+      <div class="card">
+        <h3>Machine health over time <div class="pills" id="rng"><button data-m="15" class="on">15 min</button><button data-m="60">1 hour</button><button data-m="1440">24 hours</button><button data-m="10080">7 days</button></div></h3>
+        <div class="cbox"><canvas id="c_main"></canvas></div>
+        <p style="margin:8px 0 0;color:var(--mute);font-size:13.5px">Above 80 is healthy, 50 to 80 needs attention, below 50 means act now.</p>
+      </div>
+      <div class="card"><h3>Latest activity <span><a href="#" id="seeall" style="color:var(--brand);text-decoration:none">See all</a></span></h3><ul class="feed" id="feed"><li class="empty">Nothing has happened yet.</li></ul></div>
+    </div>
+  </section>
+
+  <!-- ============ ALERTS ============ -->
+  <section class="page" id="p_alerts">
+    <div class="card"><h3>Alerts and faults <span id="al_count"></span></h3><div class="tw"><table><thead><tr><th>When</th><th>What happened</th><th>Level</th><th></th></tr></thead><tbody id="al_rows"></tbody></table></div></div>
+    <div class="card" style="margin-top:16px"><h3>Problems the system found</h3><div class="tw"><table><thead><tr><th>When</th><th>Problem</th><th>Level</th><th>Status</th></tr></thead><tbody id="fa_rows"></tbody></table></div></div>
+  </section>
+
+  <!-- ============ MAINTENANCE ============ -->
+  <section class="page" id="p_maint">
+    <div class="grid two" style="margin-bottom:16px">
+      <div class="card"><h3>Service schedule</h3><div class="kpi" style="--c:var(--brand2)"><div class="kicon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 005 5L21 13l-8 8-5-5 8-8z"/></svg></div><div><b id="m_left">-</b><span id="m_sub"></span></div></div><div class="prog" style="height:12px"><i id="m_bar"></i></div>
+        <div style="margin-top:16px"><div class="stat"><span>Maintenance priority now</span><b id="m_prio">none</b></div><div class="stat"><span>Services logged</span><b id="m_cnt">0</b></div><div class="stat"><span>Average time to fix a problem</span><b id="m_mttr">-</b></div></div></div>
+      <div class="card"><h3>Log a repair or service</h3>
+        <form class="form" id="mform">
+          <div><label>Done by</label><input name="technician"></div>
+          <div><label>What was done</label><input name="action" required placeholder="For example: tightened the motor mount"></div>
+          <div><label>Parts replaced</label><input name="parts"></div>
+          <div><label>Cost</label><input name="cost" type="number" step="0.01"></div>
+          <div class="full"><label>Notes</label><textarea name="notes"></textarea></div>
+          <div class="full"><button class="btn" type="submit" id="msave">Save record</button></div>
+        </form>
+        <p style="color:var(--mute);font-size:13.5px;margin:10px 0 0">Run the motor for about a minute afterwards, then press Check in the table. The system compares the machine with its healthy state.</p>
+      </div>
+    </div>
+    <div class="card"><h3>History</h3><div class="tw"><table><thead><tr><th>Date</th><th>By</th><th>What was done</th><th>Cost</th><th>Before</th><th>After</th><th>Result</th></tr></thead><tbody id="m_rows"></tbody></table></div></div>
+  </section>
+
+  <!-- ============ REPORTS ============ -->
+  <section class="page" id="p_reports">
+    <div class="grid two" style="margin-bottom:16px">
+      <div class="card"><h3>Summary</h3><div id="r_sum"></div></div>
+      <div class="card"><h3>Download</h3>
+        <label for="r_range">Period</label>
+        <select id="r_range"><option value="0">Everything stored</option><option value="60">Last hour</option><option value="1440">Last 24 hours</option><option value="10080">Last 7 days</option></select>
+        <div style="display:grid;gap:10px;margin-top:14px">
+          <a class="btn" id="r_rep" target="_blank" rel="noopener" style="text-align:center;text-decoration:none">Open printable report</a>
+          <a class="btn ghost" id="r_csv" style="text-align:center;text-decoration:none">Readings (Excel / CSV)</a>
+          <a class="btn ghost" id="r_ev" style="text-align:center;text-decoration:none">Alerts and faults (CSV)</a>
+          <a class="btn ghost" id="r_mt" style="text-align:center;text-decoration:none">Maintenance (CSV)</a>
+        </div>
+        <p style="color:var(--mute);font-size:13.5px;margin:12px 0 0">The report is one page. Use Print, then Save as PDF.</p>
+      </div>
+    </div>
+    <div class="grid two">
+      <div class="card"><h3>How well does the system catch problems? <span>from test runs</span></h3><div id="r_val"></div></div>
+      <div class="card"><h3>Data and safety</h3><div id="r_sys"></div></div>
+    </div>
+  </section>
+</div>
+</div>
+
+<script src="/static/chart.umd.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const clock = ts => new Date(ts * 1000).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', second:'2-digit', hour12:false});
+const when = ts => { const d = new Date(ts * 1000), n = new Date(), same = d.toDateString() === n.toDateString(); return same ? 'Today ' + d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', hour12:false}) : d.toLocaleString([], {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit', hour12:false}); };
+const ago = s => s < 5 ? 'just now' : s < 90 ? Math.round(s) + ' s ago' : s < 5400 ? Math.round(s / 60) + ' min ago' : (s / 3600).toFixed(1) + ' h ago';
+const dur = s => s == null ? '-' : s < 90 ? Math.round(s) + ' s' : s < 5400 ? Math.round(s / 60) + ' min' : (s / 3600).toFixed(1) + ' h';
+const cssv = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const store = {get(k){try{return localStorage.getItem(k)}catch(e){return null}}, set(k,v){try{localStorage.setItem(k,v)}catch(e){}}, sget(k){try{return sessionStorage.getItem(k)}catch(e){return null}}, sset(k,v){try{sessionStorage.setItem(k,v)}catch(e){}}};
+let PIN = store.sget('pin') || '';
+async function api(p, o) { o = o || {}; o.headers = Object.assign({}, o.headers); if (PIN) o.headers['X-Admin-Pin'] = PIN; const r = await fetch(p, o); if (!r.ok) { let m = await r.text(); try { m = JSON.parse(m).detail || m; } catch(e){} throw new Error(m); } return r.json(); }
+const post = (p, b) => api(p, {method:'POST', headers:{'Content-Type':'application/json'}, body: b ? JSON.stringify(b) : undefined});
+
+let AUTH = {admin:true, pin_required:false}, demo = {active:false, modes:[]}, M = null, KPI = null, LIVE = null, page = 'overview', rangeMin = 15, n = 0;
+let cfg = {temp_warn:45, temp_crit:60, current_crit:1.5, offline_after_s:20};
+const dev = () => demo.active ? 'DEMO_MOTOR' : 'MOTOR_01';
+const dq = () => 'device_id=' + encodeURIComponent(dev());
+const canWrite = () => !AUTH.pin_required || AUTH.admin;
+
+function toast(title, text, kind, ms) { const el = document.createElement('div'); el.className = 'toast ' + (kind || ''); el.innerHTML = '<b>' + esc(title) + '</b>' + esc(text || ''); $('#toasts').appendChild(el); setTimeout(() => el.remove(), ms || 6500); }
+
+/* ---- theme ---- */
+function applyTheme(t) { if (t === 'dark') document.documentElement.setAttribute('data-theme', 'dark'); else document.documentElement.removeAttribute('data-theme'); $('#theme').textContent = t === 'dark' ? 'Light mode' : 'Dark mode'; rebuildCharts(); }
+$('#theme').onclick = () => { const t = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'; store.set('mtheme', t); applyTheme(t); };
+
+/* ---- navigation ---- */
+document.querySelectorAll('aside .nv').forEach(b => b.onclick = () => go(b.dataset.p));
+$('#seeall').onclick = e => { e.preventDefault(); go('alerts'); };
+function go(p) { page = p; document.querySelectorAll('aside .nv').forEach(b => b.classList.toggle('active', b.dataset.p === p)); document.querySelectorAll('.page').forEach(s => s.classList.toggle('active', s.id === 'p_' + p)); refreshPage(); window.scrollTo(0, 0); }
+
+/* ---- access ---- */
+function applyAccess() { const view = AUTH.pin_required && !AUTH.admin; $('#unlock').style.display = view ? '' : 'none'; $('#msave').disabled = view; $('#demobtn').disabled = view; }
+async function refreshAuth() { try { AUTH = await api('/api/auth'); } catch(e){} applyAccess(); }
+$('#unlock').onclick = () => { $('#pininput').value = ''; $('#pindlg').showModal(); };
+$('#pinform').addEventListener('submit', async e => { if (e.submitter && e.submitter.value === 'ok') { PIN = $('#pininput').value; store.sset('pin', PIN); await refreshAuth(); if (AUTH.admin) toast('Unlocked', 'You can now make changes.', 'ok'); else { toast('Wrong PIN', 'The dashboard stays view only.', 'warn'); PIN = ''; store.sset('pin', ''); } } });
+
+/* ---- alerts: sound + pop-up ---- */
+let audioCtx = null, alertsOn = false, alertInit = false, lastAlertId = 0, lastDev = null;
+function beep(k) { if (!audioCtx) return; try { const o = audioCtx.createOscillator(), g = audioCtx.createGain(); o.type = 'sine'; o.frequency.value = k === 'Critical' ? 880 : 620; g.gain.setValueAtTime(.0001, audioCtx.currentTime); g.gain.exponentialRampToValueAtTime(.15, audioCtx.currentTime + .02); g.gain.exponentialRampToValueAtTime(.0001, audioCtx.currentTime + .6); o.connect(g); g.connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + .65); } catch(e){} }
+function setBell(on) { alertsOn = on; $('#bell').textContent = on ? 'Phone alerts on' : 'Phone alerts off'; }
+$('#bell').onclick = async () => { if (alertsOn) { setBell(false); store.set('m_alerts', '0'); return; } try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); await audioCtx.resume(); } catch(e){} try { if ('Notification' in window && Notification.permission === 'default') await Notification.requestPermission(); } catch(e){} setBell(true); store.set('m_alerts', '1'); beep('Warning'); toast('Alerts on', 'This device will pop up, beep and vibrate when something goes wrong while this page is open.', 'ok'); };
+function onNewAlert(a) { const k = a.status === 'Critical' ? 'crit' : a.status === 'Warning' ? 'warn' : 'ok'; toast(a.status === 'Normal' ? 'Back to normal' : a.status === 'Critical' ? 'Act now' : 'Needs attention', a.message, k, k === 'crit' ? 12000 : 7000); if (!alertsOn) return; beep(a.status); try { if (navigator.vibrate) navigator.vibrate(a.status === 'Critical' ? [300, 120, 300] : [200]); } catch(e){} try { if ('Notification' in window && Notification.permission === 'granted' && document.hidden) new Notification('Machine alert', {body: a.message}); } catch(e){} }
+
+/* ---- hero text ---- */
+function plain(d) {
+  const r = d.reading, f = (r.fault || '').toLowerCase(), st = r.status;
+  if (!demo.active && (d.offline || d.age_s > cfg.offline_after_s)) return {s:'crit', h:'No data is coming in', t:'The dashboard has not heard from the machine for ' + dur(d.age_s) + '. The numbers shown are the last ones received.', a:['Check power to the machine unit', 'Check the Wi-Fi']};
+  if (d.recording) return {s:'info', h:'Learning what normal looks like', t:'The system is studying the machine while it is healthy. This only takes a few minutes.', a:['Keep the machine running steadily']};
+  if (st === 'Sensor fault') return {s:'warn', h:'A sensor needs checking', t:'One sensor is giving impossible readings. This looks like a wiring problem, not a machine problem.', a:['Ask a technician to check the sensor wires']};
+  if (d.baselines === 0) return {s:'info', h:'Set-up needed', t:'The system has not yet learned what normal looks like for this machine. A technician records this once.', a:['Ask a technician to record the healthy baseline']};
+  if (st === 'Critical' || st === 'Warning') {
+    const crit = st === 'Critical'; let h, a;
+    if (/overheat|temperature|heat|cool/.test(f)) { h = crit ? 'The motor is too hot' : 'The motor is getting warm'; a = ['Stop the machine and let it cool', 'Call a technician']; }
+    else if (/overload|current|friction|bearing/.test(f)) { h = crit ? 'The motor is working too hard' : 'The motor is working harder than usual'; a = ['Check nothing is jamming it', 'Call a technician']; }
+    else if (/misalign/.test(f)) { h = 'The shaft may be misaligned'; a = ['Call a technician']; }
+    else { h = crit ? 'Strong shaking: stop and inspect' : 'The motor is shaking more than usual'; a = ['Check the wheel and mounts are firm', 'Call a technician']; }
+    return {s: crit ? 'crit' : 'warn', h, t: crit ? 'The machine is well outside its normal behaviour. Please act now.' : 'The machine is drifting away from its normal behaviour. It is worth looking at soon.', a};
+  }
+  return {s:'ok', h:'Everything is running normally', t:'Shaking, heat and power use are all what we expect for this machine.' + (KPI && !KPI.service_due ? ' Next service in about ' + Math.max(0, KPI.service_due_in_h).toFixed(0) + ' running hours.' : ''), a: KPI && KPI.service_due ? ['Service is due'] : ['No action needed']};
+}
+function renderHero(d) {
+  const r = d.reading, i = plain(d);
+  $('#hero').dataset.s = i.s; $('#h_head').textContent = i.h; $('#h_text').textContent = i.t;
+  $('#h_acts').innerHTML = i.a.map(x => '<span>' + esc(x) + '</span>').join('');
+  $('#score').textContent = Math.round(r.score);
+  $('#ring').style.strokeDashoffset = (389.6 * (1 - clamp(r.score, 0, 100) / 100)).toFixed(1);
+  $('#h_upd').textContent = ago(d.age_s); const t = d.trend;
+  $('#h_out').textContent = t && t.to_warning_min != null && t.to_warning_min <= 180 ? 'Warning expected in about ' + dur(t.to_warning_min * 60) : t && t.to_critical_min != null && t.to_critical_min <= 180 ? 'Critical expected in about ' + dur(t.to_critical_min * 60) : '';
+  $('#greet').firstChild.textContent = i.s === 'ok' ? 'All good' : i.s === 'crit' ? 'Action needed' : i.s === 'warn' ? 'Needs attention' : 'Motor health';
+  $('#subline').textContent = M ? M.name + '. Updated ' + ago(d.age_s) + '.' : '';
+}
+
+/* ---- sensor cards ---- */
+function lvl(z, a = 2.5, b = 6) { return z >= b ? 'crit' : z >= a ? 'warn' : 'ok'; }
+function renderSensors(d) {
+  const r = d.reading, w = d.why;
+  const items = {
+    vib:{v:r.vib, f:x => Math.round(x), z:w ? w.vib.z : 0, mean:w && w.vib.mean, txt:(m, v) => 'Normal is about ' + Math.round(m) + '. Now ' + (v / m).toFixed(1) + ' times that.'},
+    temp:{v:r.temp, f:x => x.toFixed(1), z:Math.max(r.temp >= cfg.temp_crit ? 6 : r.temp >= cfg.temp_warn ? 2.5 : 0, w ? w.temp.z : 0), mean:w && w.temp.mean, txt:(m, v) => 'Normal is about ' + m.toFixed(1) + ' °C. Warning at ' + cfg.temp_warn + ' °C.'},
+    cur:{v:r.current, f:x => x.toFixed(2), z:Math.max(r.current >= cfg.current_crit ? 6 : 0, w ? Math.abs(w.cur.z) : 0), mean:w && w.cur.mean, txt:(m, v) => 'Normal is about ' + m.toFixed(2) + ' A. Now ' + (v / Math.max(m, .01)).toFixed(1) + ' times that.'}
+  };
+  Object.entries(items).forEach(([k, x]) => {
+    $('#v_' + k).textContent = x.f(x.v); const L = lvl(x.z), c = $('#c_' + k);
+    c.className = 'chip ' + (L === 'ok' ? '' : L); c.textContent = L === 'crit' ? 'Too high' : L === 'warn' ? 'A bit high' : 'Normal';
+    $('#p_' + k).textContent = w ? x.txt(x.mean, x.v) : 'A technician needs to record a baseline first.';
+  });
+  if (M && M.temp_fitted === false && !demo.active) { $('#v_temp').textContent = 'n/a'; const c = $('#c_temp'); c.className = 'chip idle'; c.textContent = 'Not fitted'; $('#p_temp').textContent = 'No temperature sensor is fitted to this machine. Health uses shaking and power use.'; }
+}
+
+/* ---- charts ---- */
+let main = null, sparks = {};
+function chartDefaults() { Chart.defaults.color = cssv('--mute'); Chart.defaults.borderColor = cssv('--line'); Chart.defaults.font.family = cssv('--f'); Chart.defaults.font.size = 12; }
+function mkSpark(id, color) { return new Chart($(id), {type:'line', data:{labels:[], datasets:[{data:[], borderColor:color, borderWidth:2, pointRadius:0, tension:.35, fill:true, backgroundColor:color + '22'}]}, options:{animation:false, responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}, tooltip:{enabled:false}}, scales:{x:{display:false}, y:{display:false}}, events:[]}}); }
+function initCharts() {
+  if (main) return; chartDefaults();
+  const ctx = $('#c_main').getContext('2d'), g = ctx.createLinearGradient(0, 0, 0, 280); g.addColorStop(0, cssv('--brand') + '55'); g.addColorStop(1, cssv('--brand') + '05');
+  main = new Chart($('#c_main'), {type:'line', data:{labels:[], datasets:[{label:'Health score', data:[], borderColor:cssv('--brand'), backgroundColor:g, borderWidth:2.5, pointRadius:0, tension:.3, fill:true}, {label:'Healthy above', data:[], borderColor:cssv('--ok'), borderDash:[6, 5], borderWidth:1.4, pointRadius:0}, {label:'Act now below', data:[], borderColor:cssv('--crit'), borderDash:[6, 5], borderWidth:1.4, pointRadius:0}]},
+    options:{animation:false, responsive:true, maintainAspectRatio:false, interaction:{mode:'index', intersect:false}, plugins:{legend:{position:'bottom', labels:{usePointStyle:true, boxWidth:8}}}, scales:{x:{ticks:{maxTicksLimit:7, maxRotation:0}, grid:{display:false}}, y:{min:0, max:100, grid:{color:cssv('--line')}}}}});
+  sparks.vib = mkSpark('#sp_vib', cssv('--brand')); sparks.temp = mkSpark('#sp_temp', cssv('--warn')); sparks.cur = mkSpark('#sp_cur', cssv('--brand2'));
+}
+function rebuildCharts() { try { if (main) main.destroy(); Object.values(sparks).forEach(c => c.destroy()); } catch(e){} main = null; sparks = {}; if (page === 'overview') { initCharts(); refreshOverviewCharts(); } }
+async function refreshOverviewCharts() {
+  initCharts();
+  const long = rangeMin > 60;
+  const h = long ? await api(`/api/history_rollup?minutes=${rangeMin}&points=300&${dq()}`) : await api(`/api/history?minutes=${rangeMin}&limit=600&${dq()}`);
+  const fmt = ts => rangeMin >= 1440 ? new Date(ts * 1000).toLocaleString([], {weekday:'short', hour:'2-digit', minute:'2-digit', hour12:false}) : clock(ts);
+  main.data.labels = h.map(r => fmt(r.ts)); main.data.datasets[0].data = h.map(r => r.score); main.data.datasets[1].data = h.map(() => 80); main.data.datasets[2].data = h.map(() => 50); main.update('none');
+  const s = await api('/api/history?minutes=3&limit=100&' + dq()), lab = s.map(r => clock(r.ts));
+  [['vib', r => r.vib], ['temp', r => r.temp], ['cur', r => r.current]].forEach(([k, f]) => { sparks[k].data.labels = lab; sparks[k].data.datasets[0].data = s.map(f); sparks[k].update('none'); });
+}
+$('#rng').onclick = e => { const b = e.target.closest('button'); if (!b) return; rangeMin = +b.dataset.m; document.querySelectorAll('#rng button').forEach(x => x.classList.toggle('on', x === b)); refreshOverviewCharts(); };
+
+/* ---- feed ---- */
+const ICONS = {
+  crit:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 7v6M12 17h.01"/></svg>',
+  warn:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 7v6M12 17h.01"/></svg>',
+  ok:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>'
+};
+const kindOf = st => st === 'Critical' ? 'crit' : st === 'Warning' ? 'warn' : 'ok';
+async function refreshFeed() {
+  const a = await api('/api/alerts?limit=6&' + dq());
+  $('#feed').innerHTML = a.length ? a.map(x => `<li><div class="fi ${kindOf(x.status)}">${ICONS[kindOf(x.status)]}</div><div class="t">${esc(x.message)}</div><div class="w">${when(x.ts)}</div></li>`).join('') : '<li class="empty">Nothing has happened yet. Alerts and recoveries show up here.</li>';
+}
+async function refreshKpi() {
+  KPI = await api('/api/kpi?' + dq()); const k = KPI;
+  $('#k_norm').textContent = k.normal_pct == null ? '-' : k.normal_pct.toFixed(0) + '%';
+  $('#k_run').textContent = k.run_h < 1 ? Math.round(k.run_h * 60) + ' min' : k.run_h.toFixed(1) + ' h';
+  $('#k_faults').textContent = k.faults; $('#k_faults_s').textContent = k.open_faults ? k.open_faults + ' still open' : 'Problems found, none open';
+  $('#k_svc').textContent = k.service_due ? 'Due now' : Math.max(0, k.service_due_in_h).toFixed(0) + ' h left';
+  const fr = clamp(k.since_service_h / k.service_interval_h, 0, 1) * 100; $('#k_svcbar').style.width = fr + '%'; $('#k_svcbar').className = k.service_due ? 'due' : '';
+}
+
+/* ---- alerts page ---- */
+async function refreshAlerts() {
+  const [a, f] = await Promise.all([api('/api/alerts?limit=100&' + dq()), api('/api/faults?' + dq())]);
+  $('#al_count').textContent = a.length + ' shown';
+  $('#al_rows').innerHTML = a.length ? a.map(r => `<tr><td>${when(r.ts)}</td><td>${esc(r.message)}</td><td><span class="tag ${esc(r.status)}">${esc(r.status)}</span></td><td>${r.acknowledged ? 'Seen' : `<button class="btn sm" ${canWrite() ? '' : 'disabled'} onclick="ack(${r.id})">Mark as seen</button>`}</td></tr>`).join('') : '<tr><td colspan="4" class="empty">No alerts yet.</td></tr>';
+  $('#fa_rows').innerHTML = f.length ? f.map(r => `<tr><td>${when(r.ts)}</td><td>${esc(r.fault_type)}</td><td><span class="tag ${esc(r.severity)}">${esc(r.severity)}</span></td><td>${r.resolved_ts ? 'Fixed ' + when(r.resolved_ts) : 'Open'}</td></tr>`).join('') : '<tr><td colspan="4" class="empty">No problems detected.</td></tr>';
+}
+async function ack(id) { try { await post('/api/alerts/' + id + '/ack'); } catch(e) { toast('Could not update', e.message, 'warn'); } refreshAlerts(); }
+
+/* ---- maintenance page ---- */
+async function refreshMaint() {
+  await refreshKpi(); const k = KPI, m = await api('/api/maintenance?' + dq());
+  $('#m_left').textContent = k.service_due ? 'Service is due' : Math.max(0, k.service_due_in_h).toFixed(0) + ' running hours left';
+  $('#m_sub').textContent = k.since_service_h.toFixed(1) + ' of ' + k.service_interval_h + ' hours used since the last service';
+  $('#m_bar').style.width = clamp(k.since_service_h / k.service_interval_h, 0, 1) * 100 + '%'; $('#m_bar').className = k.service_due ? 'due' : '';
+  $('#m_prio').textContent = LIVE && LIVE.priority && LIVE.priority.level && LIVE.priority.level !== 'None' ? LIVE.priority.level : 'none';
+  $('#m_cnt').textContent = k.maintenance_count || 0; $('#m_mttr').textContent = dur(k.mttr_s);
+  $('#m_rows').innerHTML = m.length ? m.map(r => `<tr><td>${when(r.ts)}</td><td>${esc(r.technician)}</td><td>${esc(r.action)}${r.notes ? `<div style="color:var(--mute);font-size:13px">${esc(r.notes)}</div>` : ''}</td><td>${r.cost ? esc(r.cost) : ''}</td><td>${r.before_score == null ? '-' : Math.round(r.before_score)}</td><td>${r.after_score == null ? '-' : Math.round(r.after_score)}</td><td>${r.result ? `<span class="tag ${r.result}">${r.result}</span>` : `<button class="btn sm" ${canWrite() ? '' : 'disabled'} onclick="verify(${r.id})">Check</button>`}</td></tr>`).join('') : '<tr><td colspan="7" class="empty">No maintenance has been logged yet.</td></tr>';
+}
+$('#mform').onsubmit = async e => { e.preventDefault(); const f = new FormData(e.target); try { await post('/api/maintenance', {device_id:dev(), technician:f.get('technician'), action:f.get('action'), parts:f.get('parts'), cost:parseFloat(f.get('cost')) || 0, notes:f.get('notes')}); e.target.reset(); toast('Saved', 'Run the motor for a minute, then press Check.', 'ok'); } catch(err) { toast('Could not save', err.message, 'warn'); } refreshMaint(); };
+async function verify(id) { try { const r = await post('/api/maintenance/' + id + '/verify'); toast('Check: ' + r.result, 'Average health score ' + r.after_score + ' after the work.', r.result === 'Pass' ? 'ok' : 'crit', 10000); } catch(e) { toast('Could not check', e.message, 'warn', 9000); } refreshMaint(); }
+
+/* ---- reports page ---- */
+function stats(rows) { return rows.map(([a, b]) => `<div class="stat"><span>${a}</span><b>${b}</b></div>`).join(''); }
+async function refreshReports() {
+  const [k, e, s, m] = await Promise.all([api('/api/kpi?' + dq()), api('/api/experiments?' + dq()), api('/api/storage'), api('/api/machine?' + dq())]); KPI = k; const v = e.summary;
+  $('#r_sum').innerHTML = stats([['Machine', esc(m.name)], ['Total running time', k.run_h < 1 ? Math.round(k.run_h * 60) + ' min' : k.run_h.toFixed(1) + ' h'], ['Time in healthy state', k.normal_pct == null ? '-' : k.normal_pct.toFixed(0) + '%'], ['Problems found', k.faults + (k.open_faults ? ' (' + k.open_faults + ' open)' : '')], ['Average time to fix', dur(k.mttr_s)], ['Running time between problems', k.mtbf_h == null ? '-' : k.mtbf_h < 1 ? Math.round(k.mtbf_h * 60) + ' min' : k.mtbf_h.toFixed(1) + ' h'], ['Services logged', k.maintenance_count || 0]]);
+  $('#r_val').innerHTML = v.fault_runs || v.control_runs ? stats([['Problems introduced on purpose', v.fault_runs], ['Problems caught', v.fault_runs ? v.detected + ' of ' + v.fault_runs + ' (' + v.rate.toFixed(0) + '%)' : '-'], ['Average time to raise the alarm', v.avg_delay_s == null ? '-' : dur(v.avg_delay_s)], ['False alarms while healthy', v.control_runs ? v.false_alarms + ' in ' + dur(v.control_min * 60) : '-']]) : '<div class="empty">No test runs yet. A technician can run them from the technician panel, or start the demo.</div>';
+  $('#r_sys').innerHTML = stats([['Readings kept in full detail', s.raw_days + ' days'], ['Averages kept for', s.rollup_days + ' days'], ['Alerts and repairs kept', 'Always'], ['Database size', s.db_mb + ' MB'], ['If the network drops', 'readings are held and sent later'], ['Changes allowed for', m.admin_pin ? 'people with the PIN' : 'everyone (no PIN set)']]);
+  updateLinks();
+}
+function updateLinks() { const mn = $('#r_range').value, d = encodeURIComponent(dev()); $('#r_rep').href = `/report?device_id=${d}&minutes=${mn}`; $('#r_csv').href = `/api/export/readings.csv?device_id=${d}&minutes=${mn}`; $('#r_ev').href = `/api/export/events.csv?device_id=${d}`; $('#r_mt').href = `/api/export/maintenance.csv?device_id=${d}`; }
+$('#r_range').onchange = updateLinks;
+
+/* ---- demo ---- */
+function renderDemo() {
+  $('#demobar').classList.toggle('show', !!demo.active); $('#demobtn').textContent = demo.active ? 'Stop demo' : 'Start demo';
+  if (!demo.active) return; const box = $('#demomodes'), key = demo.modes.map(m => m.key).join() + demo.mode + demo.ready + AUTH.admin;
+  if (box.dataset.key !== key) { box.dataset.key = key; box.innerHTML = demo.modes.map(m => `<button class="${m.key === demo.mode ? 'on' : ''}" data-m="${m.key}" ${demo.ready && canWrite() ? '' : 'disabled'}>${esc(m.label)}</button>`).join(''); box.querySelectorAll('button').forEach(b => b.onclick = () => demoAct('/api/demo/mode/' + b.dataset.m)); }
+  $('#demofix').disabled = !demo.ready || demo.fixing || !canWrite();
+}
+async function demoAct(p) { try { demo = await post(p); renderDemo(); tick(); } catch(e) { toast('Demo', e.message, 'warn'); } }
+$('#demobtn').onclick = () => demo.active ? demoAct('/api/demo/stop') : demoAct('/api/demo/start');
+$('#demostop').onclick = () => demoAct('/api/demo/stop'); $('#demofix').onclick = () => demoAct('/api/demo/fix');
+
+/* ---- loop ---- */
+async function loadMachine() { try { M = await api('/api/machine?' + dq()); } catch(e) { return; } cfg = {temp_warn:M.temp_warn, temp_crit:M.temp_crit, current_crit:M.current_crit, offline_after_s:M.offline_after_s}; $('#sd_m').textContent = demo.active ? 'Demonstration machine' : M.name; $('#sd_t').textContent = M.type; }
+async function refreshLive() {
+  try { demo = await api('/api/demo'); } catch(e){}
+  renderDemo();
+  if (lastDev !== dev()) { lastDev = dev(); alertInit = false; M = null; KPI = null; }
+  let d; try { d = await api('/api/live?' + dq()); } catch(e) { $('#linktxt').textContent = 'Server unreachable'; $('#linkdot').className = 'dot off'; return; }
+  LIVE = d; if (!M) loadMachine();
+  const la = d.latest_alert; if (!alertInit) { lastAlertId = la ? la.id : 0; alertInit = true; } else if (la && la.id > lastAlertId) { lastAlertId = la.id; onNewAlert(la); }
+  if (!d.has_data) { $('#linktxt').textContent = demo.active ? 'Starting demo' : 'Waiting for data'; $('#linkdot').className = 'dot'; return; }
+  const online = demo.active || (d.age_s <= cfg.offline_after_s && !d.offline);
+  $('#linktxt').textContent = demo.active ? 'Demo running' : online ? 'Machine online' : 'Machine offline'; $('#linkdot').className = 'dot ' + (online ? 'on' : 'off');
+  renderHero(d); renderSensors(d);
+}
+function refreshPage() { if (page === 'overview') { refreshOverviewCharts().catch(() => {}); refreshFeed().catch(() => {}); } else if (page === 'alerts') refreshAlerts(); else if (page === 'maint') refreshMaint(); else if (page === 'reports') refreshReports(); }
+async function tick() { n++; if (n % 5 === 1) { await refreshAuth(); refreshKpi().catch(() => {}); } await refreshLive(); if (page === 'overview' && n % 2 === 0) refreshPage(); else if (page !== 'overview' && n % 3 === 0) refreshPage(); }
+applyTheme(store.get('mtheme') === 'dark' ? 'dark' : 'light'); if (store.get('m_alerts') === '1') setBell(true);
+loadMachine(); refreshPage(); tick(); setInterval(tick, 2000);
+</script>
+</body>
+</html>
