@@ -254,3 +254,7 @@ If the LM35 is missing or faulty:
    - Mac / Linux: `TEMP_SENSOR=off python -m uvicorn main:app --host 0.0.0.0 --port 8000`
 3. Temperature then shows as "Not fitted", health is scored from vibration (57%) and current (43%), and no temperature alarms or sensor-fault alerts are raised. The temperature column in CSV exports is 0 and should be ignored.
 The demonstration mode still simulates temperature.
+
+## Screenshots
+See [UI screenshots with descriptions](docs/UI_SCREENSHOTS.md).
+
